@@ -57,6 +57,7 @@ import { useDefaultContextMenuActions } from "./hooks/useDefaultContextMenuActio
 import { useDefaultPaneActions } from "./hooks/useDefaultPaneActions";
 import { useDiffPaneTarget } from "./hooks/useDiffPaneTarget";
 import { useIsChatTabActive } from "./hooks/useIsChatTabActive";
+import { useOpenFileFromSystem } from "./hooks/useOpenFileFromSystem";
 import { usePaneAreaMoveActions } from "./hooks/usePaneAreaMoveActions";
 import { usePaneRegistry } from "./hooks/usePaneRegistry";
 import { renderBrowserTabIcon } from "./hooks/usePaneRegistry/components/BrowserPane";
@@ -360,6 +361,7 @@ function V2WorkspaceContent() {
 	});
 
 	const {
+		openFilePane,
 		openFilePaneFromTreeClick,
 		revealPath,
 		selectedFilePath,
@@ -370,6 +372,8 @@ function V2WorkspaceContent() {
 		viewer: viewerTarget,
 		setRightSidebarOpen,
 	});
+
+	useOpenFileFromSystem(openFilePane);
 
 	const {
 		openDiffPane,

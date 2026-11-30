@@ -247,6 +247,24 @@ app.on("open-url", async (event, url) => {
 	}
 });
 
+// macOS "Open With → Paradev". Like open-url this can fire before the window
+// exists, so a cold-start path waits for the drain below.
+const pendingOpenFilePaths: string[] = [];
+
+function openFileInWorkspace(filePath: string): void {
+	focusMainWindow();
+	getFocusedOrLastWindow()?.webContents.send("open-file-path", filePath);
+}
+
+app.on("open-file", (event, filePath) => {
+	event.preventDefault();
+	if (appReady) {
+		openFileInWorkspace(filePath);
+	} else {
+		pendingOpenFilePaths.push(filePath);
+	}
+});
+
 let isQuitting = false;
 let skipQuitConfirmation = false;
 // A second quit request while the confirmation is open would open a second
@@ -675,6 +693,9 @@ if (!gotTheLock) {
 		if (pendingDeepLinkUrl) {
 			await processDeepLink(pendingDeepLinkUrl);
 			pendingDeepLinkUrl = null;
+		}
+		for (const filePath of pendingOpenFilePaths.splice(0)) {
+			openFileInWorkspace(filePath);
 		}
 
 		appReady = true;

@@ -149,6 +149,22 @@ const config: Configuration = {
 			NSBonjourServices: ["_http._tcp", "_https._tcp"],
 			// Required for Apple Events / Automation permission prompt
 			NSAppleEventsUsageDescription: `${displayName} needs to interact with other applications to run terminal commands and development tools.`,
+			// Finder never matches the abstract public.data — only concrete
+			// types and what conforms to them. These four cover every renderer
+			// the file pane has; Alternate rank claims no default.
+			CFBundleDocumentTypes: [
+				{
+					CFBundleTypeName: `${displayName} file`,
+					CFBundleTypeRole: "Editor",
+					LSHandlerRank: "Alternate",
+					LSItemContentTypes: [
+						"public.text",
+						"public.image",
+						"public.movie",
+						"com.adobe.pdf",
+					],
+				},
+			],
 		},
 	},
 
