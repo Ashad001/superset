@@ -11643,6 +11643,9 @@ msgstr "Sin coincidencias"
 msgid "No matches"
 msgstr "Sin coincidencias"
 
+msgid "No matches found."
+msgstr "No se encontraron coincidencias."
+
 msgid "No matching MCP servers"
 msgstr "No hay servidores MCP coincidentes"
 
@@ -15781,6 +15784,9 @@ msgstr "Buscar en la documentación..."
 msgid "Search environments..."
 msgstr "Buscar entornos..."
 
+msgid "Search file contents across the workspace"
+msgstr "Buscar en el contenido de los archivos del espacio de trabajo"
+
 msgid "Search files"
 msgstr "Buscar archivos"
 
@@ -15807,6 +15813,12 @@ msgstr "Buscar en el historial"
 
 msgid "Search in {frameTitle}…"
 msgstr "Buscar en {frameTitle}…"
+
+msgid "Search in files..."
+msgstr "Buscar en archivos..."
+
+msgid "Search in Workspace"
+msgstr "Buscar en el espacio de trabajo"
 
 msgid "Search issues..."
 msgstr "Buscar issues..."

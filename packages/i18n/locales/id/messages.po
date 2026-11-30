@@ -11643,6 +11643,9 @@ msgstr "Tidak ada yang cocok"
 msgid "No matches"
 msgstr "Tidak ada yang cocok"
 
+msgid "No matches found."
+msgstr "Tidak ada hasil yang cocok."
+
 msgid "No matching MCP servers"
 msgstr "Tidak ada server MCP yang cocok"
 
@@ -15781,6 +15784,9 @@ msgstr "Cari dokumentasi..."
 msgid "Search environments..."
 msgstr "Cari environment..."
 
+msgid "Search file contents across the workspace"
+msgstr "Cari konten file di seluruh workspace"
+
 msgid "Search files"
 msgstr "Cari file"
 
@@ -15807,6 +15813,12 @@ msgstr "Cari riwayat"
 
 msgid "Search in {frameTitle}…"
 msgstr "Cari di {frameTitle}…"
+
+msgid "Search in files..."
+msgstr "Cari di file..."
+
+msgid "Search in Workspace"
+msgstr "Cari di workspace"
 
 msgid "Search issues..."
 msgstr "Cari issue..."

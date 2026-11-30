@@ -1,46 +1,65 @@
 import { useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { browserRuntimeRegistry } from "../../browserRuntimeRegistry";
 
-interface BrowserFindBarProps {
-	paneId: string;
+/**
+ * The find-in-page surface, named by its three Electron methods. A webview tag
+ * satisfies it directly; the browser pane adapts its runtime registry to it.
+ */
+export interface FindTarget {
+	findInPage(text: string, options?: Electron.FindInPageOptions): void;
+	stopFindInPage(
+		action: "clearSelection" | "keepSelection" | "activateSelection",
+	): void;
+	onFoundInPage(
+		listener: (result: Electron.FoundInPageResult) => void,
+	): () => void;
+}
+
+interface FindBarProps {
+	target: FindTarget;
 	onClose: () => void;
+	/** Opens with this term already searched, e.g. the term that located the file. */
+	initialQuery?: string;
 }
 
 /** Chrome-style find-in-page bar, floating over the page like the real thing. */
-export function BrowserFindBar({ paneId, onClose }: BrowserFindBarProps) {
+export function FindBar({ target, onClose, initialQuery = "" }: FindBarProps) {
 	const { t } = useLingui();
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useState(initialQuery);
 	const [match, setMatch] = useState<{ ordinal: number; total: number } | null>(
 		null,
 	);
 	const inputRef = useRef<HTMLInputElement>(null);
 
+	// Seeding belongs to the mount: re-running it when the target is swapped
+	// would overwrite whatever the reader has typed since.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: mount-only seed
 	useEffect(() => {
 		inputRef.current?.focus();
 		inputRef.current?.select();
+		if (initialQuery) target.findInPage(initialQuery, { findNext: true });
 	}, []);
 
 	useEffect(() => {
-		return browserRuntimeRegistry.onFoundInPage(paneId, (result) => {
+		return target.onFoundInPage((result) => {
 			setMatch({ ordinal: result.activeMatchOrdinal, total: result.matches });
 		});
-	}, [paneId]);
+	}, [target]);
 
 	useEffect(() => {
 		return () => {
-			browserRuntimeRegistry.stopFindInPage(paneId, "clearSelection");
+			target.stopFindInPage("clearSelection");
 		};
-	}, [paneId]);
+	}, [target]);
 
 	const runSearch = (text: string, forward: boolean, findNext: boolean) => {
 		if (!text) {
 			setMatch(null);
-			browserRuntimeRegistry.stopFindInPage(paneId, "clearSelection");
+			target.stopFindInPage("clearSelection");
 			return;
 		}
-		browserRuntimeRegistry.findInPage(paneId, text, { forward, findNext });
+		target.findInPage(text, { forward, findNext });
 	};
 
 	const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {

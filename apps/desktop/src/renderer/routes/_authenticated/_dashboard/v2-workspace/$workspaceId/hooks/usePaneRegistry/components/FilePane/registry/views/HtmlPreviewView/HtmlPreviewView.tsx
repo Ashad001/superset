@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ViewProps } from "../../types";
-import { toFileUrl } from "./toFileUrl";
+import { toFileUrl } from "../utils/toFileUrl";
 
 export function HtmlPreviewView({ document, filePath }: ViewProps) {
 	const containerRef = useRef<HTMLDivElement>(null);

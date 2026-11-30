@@ -1,0 +1,1 @@
+export { WorkspaceSearchPalette } from "./WorkspaceSearchPalette";

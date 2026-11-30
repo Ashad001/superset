@@ -20,11 +20,17 @@ export function openFilePaneInStore(
 						position.column !== undefined && Number.isFinite(position.column)
 							? Math.max(1, Math.trunc(position.column))
 							: undefined,
+					page: position.page,
+					highlight: position.highlight,
 				}
 			: undefined;
-	const locationData = pendingPosition
-		? { pendingPosition, viewId: "code", forceViewId: undefined }
-		: {};
+	// A page number means the match came out of a PDF, which has no code view
+	// to force — the registry resolves it to the PDF viewer on its own.
+	const locationData = !pendingPosition
+		? {}
+		: pendingPosition.page !== undefined
+			? { pendingPosition }
+			: { pendingPosition, viewId: "code", forceViewId: undefined };
 	const data: FilePaneData = { filePath, mode: "editor", ...locationData };
 	const state = store.getState();
 	if (openInNewTab) {

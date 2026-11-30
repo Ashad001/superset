@@ -11643,6 +11643,9 @@ msgstr "Eşleşme yok"
 msgid "No matches"
 msgstr "Eşleşme yok"
 
+msgid "No matches found."
+msgstr "Eşleşme bulunamadı."
+
 msgid "No matching MCP servers"
 msgstr "Eşleşen MCP sunucusu yok"
 
@@ -15781,6 +15784,9 @@ msgstr "Belgelerde ara..."
 msgid "Search environments..."
 msgstr "Ortamlarda ara..."
 
+msgid "Search file contents across the workspace"
+msgstr "Çalışma alanındaki dosya içeriklerinde ara"
+
 msgid "Search files"
 msgstr "Dosyalarda ara"
 
@@ -15807,6 +15813,12 @@ msgstr "Geçmişte ara"
 
 msgid "Search in {frameTitle}…"
 msgstr "Şurada ara: {frameTitle}…"
+
+msgid "Search in files..."
+msgstr "Dosyalarda ara..."
+
+msgid "Search in Workspace"
+msgstr "Çalışma alanında ara"
 
 msgid "Search issues..."
 msgstr "Issue ara..."

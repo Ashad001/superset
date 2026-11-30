@@ -11643,6 +11643,9 @@ msgstr "Geen overeenkomst"
 msgid "No matches"
 msgstr "Geen overeenkomsten"
 
+msgid "No matches found."
+msgstr "Geen overeenkomsten gevonden."
+
 msgid "No matching MCP servers"
 msgstr "Geen overeenkomende MCP-servers"
 
@@ -15781,6 +15784,9 @@ msgstr "Docs zoeken..."
 msgid "Search environments..."
 msgstr "Omgevingen zoeken..."
 
+msgid "Search file contents across the workspace"
+msgstr "Zoeken in bestandsinhoud in de hele werkruimte"
+
 msgid "Search files"
 msgstr "Bestanden zoeken"
 
@@ -15807,6 +15813,12 @@ msgstr "Geschiedenis doorzoeken"
 
 msgid "Search in {frameTitle}…"
 msgstr "Zoeken in {frameTitle}…"
+
+msgid "Search in files..."
+msgstr "Zoeken in bestanden..."
+
+msgid "Search in Workspace"
+msgstr "Zoeken in werkruimte"
 
 msgid "Search issues..."
 msgstr "Issues zoeken..."

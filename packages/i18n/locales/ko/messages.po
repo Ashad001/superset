@@ -11643,6 +11643,9 @@ msgstr "일치 항목 없음"
 msgid "No matches"
 msgstr "일치 항목 없음"
 
+msgid "No matches found."
+msgstr "일치하는 항목이 없습니다."
+
 msgid "No matching MCP servers"
 msgstr "일치하는 MCP 서버 없음"
 
@@ -15781,6 +15784,9 @@ msgstr "문서 검색..."
 msgid "Search environments..."
 msgstr "환경 검색..."
 
+msgid "Search file contents across the workspace"
+msgstr "워크스페이스 전체의 파일 내용을 검색합니다"
+
 msgid "Search files"
 msgstr "파일 검색"
 
@@ -15807,6 +15813,12 @@ msgstr "기록 검색"
 
 msgid "Search in {frameTitle}…"
 msgstr "{frameTitle}에서 검색…"
+
+msgid "Search in files..."
+msgstr "파일 내에서 검색..."
+
+msgid "Search in Workspace"
+msgstr "워크스페이스에서 검색"
 
 msgid "Search issues..."
 msgstr "이슈 검색..."

@@ -11643,6 +11643,9 @@ msgstr "Žádná shoda"
 msgid "No matches"
 msgstr "Žádné shody"
 
+msgid "No matches found."
+msgstr "Nenalezena žádná shoda."
+
 msgid "No matching MCP servers"
 msgstr "Žádné odpovídající MCP servery"
 
@@ -15781,6 +15784,9 @@ msgstr "Hledat v dokumentaci..."
 msgid "Search environments..."
 msgstr "Hledat prostředí..."
 
+msgid "Search file contents across the workspace"
+msgstr "Hledat v obsahu souborů v celém pracovním prostoru"
+
 msgid "Search files"
 msgstr "Hledat soubory"
 
@@ -15807,6 +15813,12 @@ msgstr "Prohledat historii"
 
 msgid "Search in {frameTitle}…"
 msgstr "Hledat v {frameTitle}…"
+
+msgid "Search in files..."
+msgstr "Hledat v souborech..."
+
+msgid "Search in Workspace"
+msgstr "Hledat v pracovním prostoru"
 
 msgid "Search issues..."
 msgstr "Hledat issues..."

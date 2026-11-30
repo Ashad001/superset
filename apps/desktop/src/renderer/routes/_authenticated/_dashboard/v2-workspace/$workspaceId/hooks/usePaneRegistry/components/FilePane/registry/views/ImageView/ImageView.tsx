@@ -5,8 +5,11 @@ import { getImageMimeType } from "shared/file-types";
 import type { ViewProps } from "../../types";
 import { usePanZoom } from "./hooks/usePanZoom";
 
+// Fixed mid-greys, not theme colours: transparent artwork can be any colour,
+// and an SVG using currentColor renders black inside an <img> whatever the
+// app theme is. Only a neutral field shows both black and white artwork.
 const CHECKERBOARD =
-	"conic-gradient(color-mix(in srgb, var(--color-foreground) 10%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--color-foreground) 10%, transparent) 0 75%, transparent 0)";
+	"conic-gradient(#8f8f8f 25%, #b8b8b8 0 50%, #8f8f8f 0 75%, #b8b8b8 0)";
 
 export function ImageView({ document, filePath, embedded }: ViewProps) {
 	const { t } = useLingui();

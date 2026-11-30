@@ -5,6 +5,10 @@ import type { StoreApi } from "zustand/vanilla";
 export interface FilePosition {
 	line: number;
 	column?: number;
+	/** 1-based page, for a match found inside a PDF. */
+	page?: number;
+	/** Text to highlight on arrival, when the viewer has its own find bar. */
+	highlight?: string;
 }
 
 export type OpenFile = (

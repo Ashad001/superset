@@ -12,6 +12,7 @@ import {
 	scoreItemFuzzy,
 } from "./fuzzy-scorer";
 import { normalizeAbsolutePath, toRelativePath } from "./paths";
+import { extractPdfPages } from "./pdf-text";
 import type { FsContentMatch, FsSearchMatch } from "./types";
 
 const execFileAsync = promisify(execFile);
@@ -24,6 +25,13 @@ const MAX_PREVIEW_LENGTH = 160;
 const KEYWORD_SEARCH_CANDIDATE_MULTIPLIER = 4;
 const KEYWORD_SEARCH_MAX_COUNT_PER_FILE = 3;
 const KEYWORD_SEARCH_RIPGREP_BUFFER_BYTES = 10 * 1024 * 1024;
+// PDFs are compressed, so the plain-text cap is the wrong yardstick for them:
+// the 14-page document this was built against is already 1.9 MB.
+const MAX_PDF_FILE_SIZE_BYTES = 32 * 1024 * 1024;
+// A query that matches nothing would otherwise extract every PDF in the tree
+// before returning. Whatever is already cached stays free, so repeated
+// searches warm the rest of the workspace a few documents at a time.
+const PDF_EXTRACTION_BUDGET_MS = 1500;
 
 // Both the FsWatcherManager and the search-index `fast-glob` walk consume this
 // list. Patterns matched here are not just hidden from consumers — on Linux
@@ -105,6 +113,8 @@ interface InternalContentMatch {
 	line: number;
 	column: number;
 	preview: string;
+	/** 1-based page, for matches that came out of a PDF. */
+	page?: number;
 }
 
 export interface SearchPatchEvent {
@@ -506,6 +516,10 @@ function isBinaryContent(buffer: Buffer): boolean {
 	return false;
 }
 
+function isPdfPath(relativePath: string): boolean {
+	return relativePath.toLowerCase().endsWith(".pdf");
+}
+
 function formatPreviewLine(line: string): string {
 	const normalized = line.trim();
 	if (!normalized) {
@@ -588,6 +602,10 @@ async function searchContentWithRipgrep({
 	for (const pattern of DEFAULT_IGNORE_PATTERNS) {
 		args.push("--glob", `!${pattern}`);
 	}
+
+	// PDFs belong to searchPdfContent. An uncompressed one would otherwise
+	// match here too, at a byte offset that means nothing to a reader.
+	args.push("--glob", "!*.pdf");
 
 	for (const pattern of parseGlobPatterns(includePattern)) {
 		args.push("--glob", normalizePathForGlob(pattern));
@@ -735,6 +753,9 @@ async function searchContentWithScan({
 			break;
 		}
 		if (!matchesPathFilters(item.relativePath, pathMatcher)) {
+			continue;
+		}
+		if (isPdfPath(item.relativePath)) {
 			continue;
 		}
 
@@ -1116,6 +1137,86 @@ export async function searchFiles({
 	}));
 }
 
+/**
+ * Keyword search over the text of the workspace's PDFs, which ripgrep and the
+ * scan fallback both skip as binary. Matches carry a page number; the line is
+ * the line within that page.
+ */
+async function searchPdfContent({
+	index,
+	query,
+	pathMatcher,
+	limit,
+}: {
+	index: SearchIndexEntry[];
+	query: string;
+	pathMatcher: PathFilterMatcher;
+	limit: number;
+}): Promise<InternalContentMatch[]> {
+	const safeLimit = safeSearchLimit(limit);
+	const maxCandidates = safeLimit * KEYWORD_SEARCH_CANDIDATE_MULTIPLIER;
+	const lowerNeedle = query.toLowerCase();
+	const matches: InternalContentMatch[] = [];
+	const deadline = Date.now() + PDF_EXTRACTION_BUDGET_MS;
+
+	for (const item of index) {
+		if (matches.length >= maxCandidates || Date.now() > deadline) {
+			break;
+		}
+		if (!isPdfPath(item.relativePath)) {
+			continue;
+		}
+		if (!matchesPathFilters(item.relativePath, pathMatcher)) {
+			continue;
+		}
+
+		try {
+			const stats = await fs.stat(item.absolutePath);
+			if (
+				!stats.isFile() ||
+				stats.size === 0 ||
+				stats.size > MAX_PDF_FILE_SIZE_BYTES
+			) {
+				continue;
+			}
+
+			const pages = await extractPdfPages(item.absolutePath);
+			let perFile = 0;
+
+			for (const { page, text } of pages) {
+				if (perFile >= KEYWORD_SEARCH_MAX_COUNT_PER_FILE) {
+					break;
+				}
+				const lines = text.split(/\r?\n/);
+
+				for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+					if (perFile >= KEYWORD_SEARCH_MAX_COUNT_PER_FILE) {
+						break;
+					}
+					const line = lines[lineIndex] ?? "";
+					const matchIndex = line.toLowerCase().indexOf(lowerNeedle);
+					if (matchIndex === -1) {
+						continue;
+					}
+
+					matches.push({
+						absolutePath: item.absolutePath,
+						relativePath: item.relativePath,
+						name: item.name,
+						line: lineIndex + 1,
+						column: matchIndex + 1,
+						preview: formatPreviewLine(line),
+						page,
+					});
+					perFile++;
+				}
+			}
+		} catch {}
+	}
+
+	return rankContentMatches(matches, query, safeLimit);
+}
+
 export async function searchContent({
 	rootPath,
 	query,
@@ -1159,13 +1260,31 @@ export async function searchContent({
 		});
 	}
 
-	return internalMatches.map(
-		({ absolutePath, relativePath, line, column, preview }) => ({
+	// Neither text backend can read a PDF, so its hits are gathered separately
+	// and the two sets are ranked together rather than appended.
+	const pdfMatches = await searchPdfContent({
+		index,
+		query: trimmedQuery,
+		pathMatcher,
+		limit,
+	});
+	const ranked =
+		pdfMatches.length > 0
+			? rankContentMatches(
+					[...internalMatches, ...pdfMatches],
+					trimmedQuery,
+					limit,
+				)
+			: internalMatches;
+
+	return ranked.map(
+		({ absolutePath, relativePath, line, column, preview, page }) => ({
 			absolutePath,
 			relativePath,
 			line,
 			column,
 			preview,
+			...(page === undefined ? {} : { page }),
 		}),
 	);
 }

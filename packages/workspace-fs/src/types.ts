@@ -57,6 +57,8 @@ export interface FsContentMatch {
 	line: number;
 	column: number;
 	preview: string;
+	/** 1-based page, present only for matches found inside a PDF. */
+	page?: number;
 }
 
 export type FsWatchEvent = {

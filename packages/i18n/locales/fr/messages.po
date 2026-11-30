@@ -11643,6 +11643,9 @@ msgstr "Aucune correspondance"
 msgid "No matches"
 msgstr "Aucun résultat"
 
+msgid "No matches found."
+msgstr "Aucun résultat trouvé."
+
 msgid "No matching MCP servers"
 msgstr "Aucun serveur MCP correspondant"
 
@@ -15781,6 +15784,9 @@ msgstr "Rechercher dans la documentation..."
 msgid "Search environments..."
 msgstr "Rechercher des environnements..."
 
+msgid "Search file contents across the workspace"
+msgstr "Rechercher dans le contenu des fichiers de l'espace de travail"
+
 msgid "Search files"
 msgstr "Rechercher des fichiers"
 
@@ -15807,6 +15813,12 @@ msgstr "Rechercher dans l'historique"
 
 msgid "Search in {frameTitle}…"
 msgstr "Rechercher dans {frameTitle}…"
+
+msgid "Search in files..."
+msgstr "Rechercher dans les fichiers..."
+
+msgid "Search in Workspace"
+msgstr "Rechercher dans l'espace de travail"
 
 msgid "Search issues..."
 msgstr "Rechercher des issues..."

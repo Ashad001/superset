@@ -11643,6 +11643,9 @@ msgstr "無匹配項"
 msgid "No matches"
 msgstr "沒有匹配項"
 
+msgid "No matches found."
+msgstr "找不到相符項目。"
+
 msgid "No matching MCP servers"
 msgstr "沒有符合的MCP伺服器"
 
@@ -15781,6 +15784,9 @@ msgstr "搜尋文件..."
 msgid "Search environments..."
 msgstr "搜尋環境..."
 
+msgid "Search file contents across the workspace"
+msgstr "搜尋整個工作區的檔案內容"
+
 msgid "Search files"
 msgstr "搜尋檔案"
 
@@ -15807,6 +15813,12 @@ msgstr "搜尋歷史"
 
 msgid "Search in {frameTitle}…"
 msgstr "在{frameTitle}中搜尋…"
+
+msgid "Search in files..."
+msgstr "在檔案中搜尋..."
+
+msgid "Search in Workspace"
+msgstr "在工作區中搜尋"
 
 msgid "Search issues..."
 msgstr "搜尋議題..."

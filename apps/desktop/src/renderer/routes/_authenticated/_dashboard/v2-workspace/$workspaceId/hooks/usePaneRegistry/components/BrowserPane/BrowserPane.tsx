@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { RendererContext, Tab } from "@superset/panes";
 import { useParams } from "@tanstack/react-router";
 import { GlobeIcon, SquareDashedMousePointer, XIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ImportHistoryDialog } from "renderer/components/ImportHistoryDialog";
 import { electronTrpcClient } from "renderer/lib/trpc-client";
@@ -12,8 +12,9 @@ import {
 } from "renderer/stores/browser-import-banner-dismissals";
 import type { BrowserPaneData, PaneViewerData } from "../../../../types";
 
+import { FindBar, type FindTarget } from "../FindBar";
+import { browserRuntimeRegistry } from "./browserRuntimeRegistry";
 import { BrowserErrorOverlay } from "./components/BrowserErrorOverlay";
-import { BrowserFindBar } from "./components/BrowserFindBar";
 import { BrowserTabFavicon } from "./components/BrowserTabFavicon";
 import { ChromeImportBanner } from "./components/ChromeImportBanner";
 import { DesignModePopover } from "./components/DesignModePopover";
@@ -82,6 +83,17 @@ export function BrowserPane({
 	const { workspaceId } = useParams({ strict: false });
 	const designMode = useDesignModeState(paneId);
 	const isFindBarOpen = useFindBarOpen(paneId);
+	const findTarget = useMemo<FindTarget>(
+		() => ({
+			findInPage: (text, options) =>
+				browserRuntimeRegistry.findInPage(paneId, text, options),
+			stopFindInPage: (action) =>
+				browserRuntimeRegistry.stopFindInPage(paneId, action),
+			onFoundInPage: (listener) =>
+				browserRuntimeRegistry.onFoundInPage(paneId, listener),
+		}),
+		[paneId],
+	);
 	const deviceToolbar = useDeviceToolbarState(paneId);
 	const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -317,8 +329,8 @@ export function BrowserPane({
 				createPortal(
 					<>
 						{isFindBarOpen && (
-							<BrowserFindBar
-								paneId={paneId}
+							<FindBar
+								target={findTarget}
 								onClose={() => findBarStore.close(paneId)}
 							/>
 						)}

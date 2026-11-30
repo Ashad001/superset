@@ -4,7 +4,7 @@ import { cn } from "@superset/ui/utils";
 import { workspaceTrpc } from "@superset/workspace-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { useFeatureFlagEnabled } from "posthog-js/react";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuickOpenStore } from "renderer/commandPalette/ui/QuickOpen/quickOpenStore";
 import { useWorkspaceHostTarget } from "renderer/hooks/host-service/useWorkspaceHostUrl";
 import { useAcpChatEnabled } from "renderer/hooks/useAcpChatEnabled";
@@ -21,6 +21,7 @@ import {
 	readSubagentSearch,
 } from "renderer/routes/_authenticated/_dashboard/utils/workspace-navigation";
 import { CommandPalette } from "renderer/screens/main/components/CommandPalette";
+import { WorkspaceSearchPalette } from "renderer/screens/main/components/WorkspaceSearchPalette";
 import { useRightPaneAreaEnabled } from "renderer/stores/right-pane-area";
 import { getV2NotificationSourcesForTab } from "renderer/stores/v2-notifications";
 import { useStore } from "zustand";
@@ -82,6 +83,7 @@ import { WorkspaceGitStatusProvider } from "./providers/WorkspaceGitStatusProvid
 import { FileDocumentStoreProvider } from "./state/fileDocumentStore";
 import type {
 	ConsumeSearch,
+	FilePosition,
 	PaneTarget,
 	PaneViewerData,
 	SubagentPaneData,
@@ -416,6 +418,13 @@ function V2WorkspaceContent() {
 		},
 		[openFilePaneFromTreeClick, setRightSidebarOpen, isRightPaneAreaEnabled],
 	);
+	const [workspaceSearchOpen, setWorkspaceSearchOpen] = useState(false);
+	const handleWorkspaceSearchSelect = useCallback(
+		(filePath: string, position: FilePosition) => {
+			openFilePane(filePath, false, position);
+		},
+		[openFilePane],
+	);
 	const paneRegistry = usePaneRegistry({
 		onOpenDiff: openDiffPane,
 		onOpenFile: openFilePaneFromTreeClick,
@@ -562,6 +571,7 @@ function V2WorkspaceContent() {
 		isMobilePaneEnabled,
 	});
 	useHotkey("QUICK_OPEN", handleQuickOpen);
+	useHotkey("SEARCH_IN_WORKSPACE", () => setWorkspaceSearchOpen(true));
 	useHotkey("NEW_CHAT", addChatTab, { enabled: acpChat !== "disabled" });
 	useHotkey("RUN_WORKSPACE_COMMAND", () => {
 		void workspaceRun.toggleWorkspaceRun();
@@ -784,6 +794,12 @@ function V2WorkspaceContent() {
 				variant="v2"
 				recentlyViewedFiles={recentFiles}
 				openFilePaths={openFilePaths}
+			/>
+			<WorkspaceSearchPalette
+				workspaceId={workspaceId}
+				open={workspaceSearchOpen}
+				onOpenChange={setWorkspaceSearchOpen}
+				onSelectMatch={handleWorkspaceSearchSelect}
 			/>
 		</FileDocumentStoreProvider>
 	);

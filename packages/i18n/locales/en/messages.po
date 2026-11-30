@@ -11643,6 +11643,9 @@ msgstr "No match"
 msgid "No matches"
 msgstr "No matches"
 
+msgid "No matches found."
+msgstr "No matches found."
+
 msgid "No matching MCP servers"
 msgstr "No matching MCP servers"
 
@@ -15781,6 +15784,9 @@ msgstr "Search docs..."
 msgid "Search environments..."
 msgstr "Search environments..."
 
+msgid "Search file contents across the workspace"
+msgstr "Search file contents across the workspace"
+
 msgid "Search files"
 msgstr "Search files"
 
@@ -15807,6 +15813,12 @@ msgstr "Search history"
 
 msgid "Search in {frameTitle}…"
 msgstr "Search in {frameTitle}…"
+
+msgid "Search in files..."
+msgstr "Search in files..."
+
+msgid "Search in Workspace"
+msgstr "Search in Workspace"
 
 msgid "Search issues..."
 msgstr "Search issues..."
