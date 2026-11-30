@@ -119,6 +119,13 @@ export class LinkDetectorAdapter implements ILinkProvider {
 			bufferLineNumber,
 		);
 
+		const hardWrappedLinks = await this._detectHardWrappedLinks(
+			bufferLineNumber - 1,
+		);
+		if (hardWrappedLinks.length > 0) {
+			result = [...hardWrappedLinks, ...result];
+		}
+
 		// VENDORED FROM VSCODE (terminalLocalLinkDetector.ts lines 220-252):
 		// Styled-text fallback — if no links found, split lines by terminal
 		// attributes (bold/underline/italic) and try each styled segment as
@@ -132,6 +139,120 @@ export class LinkDetectorAdapter implements ILinkProvider {
 			);
 		}
 
+		return result;
+	}
+
+	/**
+	 * Paths that a TUI (e.g. Claude Code) broke with a real newline and an
+	 * indent, which xterm does not mark as `isWrapped`.
+	 */
+	private async _detectHardWrappedLinks(row: number): Promise<ILink[]> {
+		const buffer = this._terminal.buffer.active;
+		const textAt = (y: number) =>
+			buffer.getLine(y)?.translateToString(true) ?? "";
+		const tailOf = (y: number) => textAt(y).match(/\S+$/);
+		const headOf = (y: number) => textAt(y).match(/^\s*(\S+)/);
+		const isSolid = (y: number) => /^\s*\S+$/.test(textAt(y));
+		const canJoin = (y: number) =>
+			y >= 0 &&
+			y + 1 < buffer.length &&
+			!buffer.getLine(y + 1)?.isWrapped &&
+			tailOf(y) !== null &&
+			headOf(y + 1) !== null;
+
+		const maxRows = Math.ceil(MAX_LINK_LENGTH / this._terminal.cols) + 1;
+		let first = row;
+		while (canJoin(first - 1) && row - first < maxRows) {
+			first--;
+			if (!isSolid(first)) break;
+		}
+		let last = row;
+		while (canJoin(last) && last - row < maxRows) {
+			last++;
+			if (!isSolid(last)) break;
+		}
+
+		// A partly-prose end row ("output is at") may or may not hold part of the path.
+		const firsts =
+			first < row && !isSolid(first) ? [first, first + 1] : [first];
+		const lasts = last > row && !isSolid(last) ? [last, last - 1] : [last];
+		const groups = isSolid(row)
+			? [firsts.flatMap((f) => lasts.map((l) => [f, l] as const))]
+			: [
+					firsts.map((f) => [f, row] as const),
+					lasts.map((l) => [row, l] as const),
+				];
+
+		const result: ILink[] = [];
+		for (const chains of groups) {
+			for (const [chainFirst, chainLast] of chains) {
+				if (chainFirst >= chainLast) continue;
+				const links = await this._detectAcrossRows(chainFirst, chainLast, row);
+				if (links.length === 0) continue;
+				result.push(...links);
+				break;
+			}
+		}
+		return result;
+	}
+
+	private async _detectAcrossRows(
+		first: number,
+		last: number,
+		row: number,
+	): Promise<ILink[]> {
+		const buffer = this._terminal.buffer.active;
+		// shortcut: string index is taken as the cell column, so wide chars in a
+		// wrapped path shift the underline; map through convertLinkRangeToBuffer if that matters.
+		const segments: { y: number; x: number; offset: number; text: string }[] =
+			[];
+		let joined = "";
+		for (let y = first; y <= last; y++) {
+			const text = buffer.getLine(y)?.translateToString(true) ?? "";
+			const match = y === first ? text.match(/\S+$/) : text.match(/^\s*(\S+)/);
+			if (!match || match.index === undefined) return [];
+			const token = y === first ? match[0] : (match[1] ?? "");
+			const x = y === first ? match.index : match[0].length - token.length;
+			segments.push({ y, x, offset: joined.length, text: token });
+			joined += token;
+		}
+		if (!/[/\\]/.test(joined)) return [];
+
+		const segment = segments.find((s) => s.y === row);
+		if (!segment) return [];
+
+		const result: ILink[] = [];
+		for (const detected of await this._detector.detect(joined)) {
+			const crossesRows =
+				segments.filter(
+					(s) =>
+						detected.startIndex < s.offset + s.text.length &&
+						detected.endIndex > s.offset,
+				).length > 1;
+			const start = Math.max(detected.startIndex, segment.offset);
+			const end = Math.min(
+				detected.endIndex,
+				segment.offset + segment.text.length,
+			);
+			if (!crossesRows || start >= end) continue;
+
+			result.push({
+				range: {
+					start: { x: segment.x + start - segment.offset + 1, y: row + 1 },
+					end: { x: segment.x + end - segment.offset, y: row + 1 },
+				},
+				text: detected.text,
+				activate: (event: MouseEvent) => {
+					this._onActivate?.(event, detected);
+				},
+				hover: (event: MouseEvent) => {
+					this._onHover?.(event, detected);
+				},
+				leave: () => {
+					this._onLeave?.();
+				},
+			});
+		}
 		return result;
 	}
 

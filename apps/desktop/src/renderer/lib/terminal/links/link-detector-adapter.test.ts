@@ -201,4 +201,38 @@ describe("LinkDetectorAdapter", () => {
 		);
 		expect(pathLink).toBeDefined();
 	});
+
+	it("should detect paths a TUI broke across indented rows", async () => {
+		const { adapter } = createAdapter(
+			[
+				"  output is at",
+				"  /private/tmp/sess",
+				"  ion/scratch",
+				"  pad/out.txt",
+				"",
+				"  next paragraph",
+			],
+			["/private/tmp/session/scratchpad/out.txt"],
+			{ cols: 20 },
+		);
+		const linksOn = (line: number) =>
+			new Promise<ILink[] | undefined>((resolve) => {
+				adapter.provideLinks(line, resolve);
+			});
+
+		for (const [line, start, end] of [
+			[2, 3, 19],
+			[3, 3, 13],
+			[4, 3, 13],
+		] as const) {
+			const link = (await linksOn(line))?.[0];
+			expect(link?.text).toBe("/private/tmp/session/scratchpad/out.txt");
+			expect(link?.range).toEqual({
+				start: { x: start, y: line },
+				end: { x: end, y: line },
+			});
+		}
+		expect(await linksOn(1)).toBeUndefined();
+		expect(await linksOn(6)).toBeUndefined();
+	});
 });
