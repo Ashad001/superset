@@ -3,7 +3,7 @@ import { cn } from "@superset/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@superset/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@superset/ui/tooltip";
 import { useState } from "react";
-import { useV2UserPreferences } from "renderer/hooks/useV2UserPreferences";
+import { useUserPreferences } from "renderer/hooks/useUserPreferences";
 import { electronTrpc } from "renderer/lib/electron-trpc";
 import { ClaudeIcon } from "./components/ClaudeIcon";
 import { DailyActivity } from "./components/DailyActivity";
@@ -34,7 +34,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export function ClaudeUsage({ className }: { className?: string }) {
 	const [open, setOpen] = useState(false);
-	const { preferences } = useV2UserPreferences();
+	const { preferences } = useUserPreferences();
 	const enabled = preferences.showClaudeUsage;
 
 	// Scanning the transcripts is expensive, so nothing runs until the panel is

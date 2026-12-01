@@ -10,7 +10,7 @@ export default command({
 	options: {
 		workspace: string().required().desc("Workspace ID"),
 		host: string().desc(
-			"Host the workspace lives on (default: the cloud if your account has cloud workspaces, else this machine)",
+			"Host the workspace lives on, or `cloud` (default: the cloud if your account has cloud workspaces, else this machine)",
 		),
 		local: boolean().desc("The workspace is on this machine"),
 		terminal: string()
@@ -27,7 +27,7 @@ export default command({
 	run: async ({ ctx, options, signal }) => {
 		const organizationId = ctx.config.organizationId;
 		if (!organizationId) {
-			throw new CLIError("No active organization", "Run: superset auth login");
+			throw new CLIError("No active organization", "Run: paradev auth login");
 		}
 
 		const { target } = await resolveWorkspaceTarget(
@@ -58,7 +58,7 @@ export default command({
 		if (timedOut) {
 			throw new CLIError(
 				`Timed out after ${options.timeout}s; agent is ${state}`,
-				"Raise --timeout, or check it with `superset terminals read`",
+				"Raise --timeout, or check it with `paradev terminals read`",
 			);
 		}
 		return {

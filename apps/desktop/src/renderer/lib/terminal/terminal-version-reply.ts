@@ -9,7 +9,7 @@ import type { IDisposable, Terminal } from "@xterm/xterm";
 // The name also carries "iTerm2 3.5.0": Claude Code draws inline images only
 // for an XTVERSION reply naming iTerm2 3.5 or later, and our image addon
 // decodes that protocol. Without it Claude prints the alt text instead.
-export const TERMINAL_VERSION_NAME = "iTerm2 3.5.0 (Superset, xterm.js)";
+export const TERMINAL_VERSION_NAME = "iTerm2 3.5.0 (Paradev, xterm.js)";
 
 export function installTerminalVersionReply(
 	terminal: Pick<Terminal, "parser" | "input">,

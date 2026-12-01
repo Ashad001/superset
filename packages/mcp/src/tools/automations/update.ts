@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { automationGroupInputSchema } from "@superset/shared/automation-group";
 import { workspaceTagsInputSchema } from "@superset/shared/workspace-tags";
 import { z } from "zod";
 import { createMcpCaller } from "../../caller";
@@ -8,7 +9,13 @@ import { triggersInput } from "./triggers";
 export function register(server: McpServer): void {
 	defineTool(server, {
 		name: "automations_update",
-		annotations: { destructiveHint: false, idempotentHint: true },
+		title: "Update automation",
+		annotations: {
+			readOnlyHint: false,
+			destructiveHint: true,
+			openWorldHint: true,
+			idempotentHint: true,
+		},
 		description:
 			"Update an existing automation (name, schedule, triggers, agent, host). Only the fields you pass change, except `triggers`, which replaces the whole trigger set. Caller must be the automation's owner. Use automations_set_prompt to change the prompt body.",
 		inputSchema: {
@@ -41,7 +48,7 @@ export function register(server: McpServer): void {
 				.boolean()
 				.optional()
 				.describe(
-					"Continue the agent session the previous run left, instead of starting another. Requires a pinned v2WorkspaceId or cloudWorkspaceId.",
+					"Continue the agent session the previous run left, instead of starting another. With no pinned v2WorkspaceId or cloudWorkspaceId, the next run's workspace is kept and reused.",
 				),
 			rrule: z.string().min(1).max(500).optional(),
 			dtstart: z
@@ -55,6 +62,11 @@ export function register(server: McpServer): void {
 				.optional()
 				.describe(
 					"Workspace tags applied to each run's created workspace; each tag files it into a sidebar folder of the same name. Update replaces the whole set.",
+				),
+			group: automationGroupInputSchema
+				.optional()
+				.describe(
+					"Group the automation is listed under in the automations table; null removes it from its group. Omit to keep the current group. At most 64 characters; a name matching an existing group in any case joins that group.",
 				),
 		},
 		handler: async (input, ctx) => {

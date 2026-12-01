@@ -53,7 +53,7 @@ CSC_IDENTITY_AUTO_DISCOVERY=true bun run --cwd apps/desktop package -- --publish
 # update. electron-builder falls back to ad-hoc silently when CSC_NAME doesn't
 # resolve (missing cert, or two identities sharing the name), so fail here
 # rather than after uploading half a gigabyte.
-if codesign -dv --verbose=2 apps/desktop/release/mac-arm64/Superset.app 2>&1 |
+if codesign -dv --verbose=2 apps/desktop/release/mac-arm64/Paradev.app 2>&1 |
 	grep -q "Signature=adhoc"; then
 	echo "✗ built app is ad-hoc signed — CSC_NAME=$CSC_NAME did not resolve" >&2
 	echo "  check: security find-identity -v -p codesigning" >&2
@@ -65,7 +65,7 @@ fi
 # silently: no window, no stderr, no crash report, exit 1. Start the app and
 # require it to still be alive a few seconds later — the only check that has
 # actually distinguished a good build from a bad one here.
-APP_BIN="apps/desktop/release/mac-arm64/Superset.app/Contents/MacOS/Superset"
+APP_BIN="apps/desktop/release/mac-arm64/Paradev.app/Contents/MacOS/Superset"
 # Its own profile directory, so the single-instance lock held by a running
 # Superset can't make a healthy build look like a broken one.
 SMOKE_PROFILE="$(mktemp -d)"

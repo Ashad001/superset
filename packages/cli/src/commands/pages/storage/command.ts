@@ -13,8 +13,8 @@ import {
 	parsePageStorageScope,
 } from "@superset/shared/page-storage";
 import { pageStorageRecordsPath } from "@superset/shared/page-storage-hub";
+import { jwtForApiKey } from "../../../lib/api-key-jwt";
 import { command } from "../../../lib/command";
-import { getApiUrl } from "../../../lib/config";
 import { env } from "../../../lib/env";
 import { resolvePageId } from "../pageId";
 
@@ -26,19 +26,10 @@ export async function userJwt(
 	if (!bearer.startsWith("sk_live_")) {
 		throw new CLIError(
 			"Reading page storage needs a signed-in user",
-			"Run: superset auth login, or pass --api-key",
+			"Run: paradev auth login, or pass --api-key",
 		);
 	}
-	const response = await fetchImpl(`${getApiUrl()}/api/auth/token`, {
-		headers: { "x-api-key": bearer },
-	});
-	if (!response.ok) {
-		throw new CLIError(
-			`Could not get a token for this API key (${response.status})`,
-			"Check the key with: superset auth whoami",
-		);
-	}
-	return ((await response.json()) as { token: string }).token;
+	return jwtForApiKey(bearer, fetchImpl);
 }
 
 export async function readStorage({
@@ -72,7 +63,7 @@ export async function readStorage({
 		case 401:
 			throw new CLIError(
 				"Page storage did not accept your credentials",
-				"Run: superset auth login",
+				"Run: paradev auth login",
 			);
 		case 403:
 			throw new CLIError(
@@ -82,7 +73,7 @@ export async function readStorage({
 		case 404:
 			throw new CLIError(
 				"This page has no published version",
-				"Publish it first: superset pages publish",
+				"Publish it first: paradev pages publish",
 			);
 		default:
 			throw new CLIError(

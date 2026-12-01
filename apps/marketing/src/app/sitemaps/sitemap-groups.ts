@@ -45,6 +45,21 @@ export async function buildSitemapGroups(): Promise<
 			priority: 0.8,
 		},
 		{
+			url: `${baseUrl}/conductor`,
+			changeFrequency: "weekly",
+			priority: 0.8,
+		},
+		{
+			url: `${baseUrl}/t3-code`,
+			changeFrequency: "weekly",
+			priority: 0.8,
+		},
+		{
+			url: `${baseUrl}/orca`,
+			changeFrequency: "weekly",
+			priority: 0.8,
+		},
+		{
 			url: `${baseUrl}/mobile`,
 			changeFrequency: "monthly",
 			priority: 0.8,
@@ -80,6 +95,11 @@ export async function buildSitemapGroups(): Promise<
 			priority: 0.8,
 		},
 		{
+			url: `${baseUrl}/marketplace/plugins`,
+			changeFrequency: "weekly",
+			priority: 0.8,
+		},
+		{
 			url: `${baseUrl}/marketplace/themes`,
 			changeFrequency: "weekly",
 			priority: 0.8,
@@ -98,6 +118,11 @@ export async function buildSitemapGroups(): Promise<
 			url: `${baseUrl}/changelog`,
 			changeFrequency: "weekly",
 			priority: 0.9,
+		},
+		{
+			url: `${baseUrl}/land/black-friday`,
+			changeFrequency: "weekly",
+			priority: 0.8,
 		},
 		{
 			url: `${baseUrl}/pricing`,
@@ -158,6 +183,11 @@ export async function buildSitemapGroups(): Promise<
 			url: `${baseUrl}/roadmap`,
 			changeFrequency: "weekly",
 			priority: 0.7,
+		},
+		{
+			url: `${baseUrl}/press`,
+			changeFrequency: "weekly",
+			priority: 0.6,
 		},
 		{
 			url: `${baseUrl}/contact`,

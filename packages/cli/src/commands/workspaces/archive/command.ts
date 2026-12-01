@@ -15,14 +15,14 @@ export default command({
 	aliases: ["delete"],
 	args: [positional("ids").required().variadic().desc("Workspace IDs")],
 	options: {
-		host: string().desc("Host the workspaces live on"),
+		host: string().desc("Host the workspaces live on, or `cloud`"),
 		local: boolean().desc("The workspaces are on this machine"),
 	},
 	run: async ({ ctx, args, options }) => {
 		const ids = args.ids as string[];
 		const organizationId = ctx.config.organizationId;
 		if (!organizationId) {
-			throw new CLIError("No active organization", "Run: superset auth login");
+			throw new CLIError("No active organization", "Run: paradev auth login");
 		}
 
 		const hostId = await resolveWorkspaceHost(

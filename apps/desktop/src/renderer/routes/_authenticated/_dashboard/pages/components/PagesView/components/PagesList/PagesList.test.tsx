@@ -53,11 +53,13 @@ function page(id: string) {
 		url: `https://app.superset.sh/page/page-${id}`,
 		thumbnailUrl: null,
 		visibility: "org",
+		organizationRole: "comment",
+		archivedAt: null,
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		updatedAt: new Date("2026-01-01T00:00:00Z"),
 		latestVersion: 1,
 		sharedVersion: null,
-		createdByUserId: null,
+		createdByUserId: null as string | null,
 		ownerName: null,
 	};
 }
@@ -66,6 +68,7 @@ const neverAnswers = () => new Promise<never>(() => {});
 
 let listInputs: Input[] = [];
 let countsInputs: Input[] = [];
+let deleteInputs: Input[] = [];
 let answerList: (input: Input) => ListPage | Promise<ListPage>;
 let answerCounts: () => Counts | Promise<Counts>;
 let counts: Counts;
@@ -78,6 +81,10 @@ const link: TRPCLink<AppRouter> = () => (call) =>
 				if (call.op.path === "page.listPaginated") {
 					listInputs.push(input);
 					return answerList(input);
+				}
+				if (call.op.path === "page.delete") {
+					deleteInputs.push(input);
+					return { success: true };
 				}
 				if (call.op.path === "page.counts") {
 					countsInputs.push(input);
@@ -113,6 +120,7 @@ intersectionObserverHost.IntersectionObserver = TestIntersectionObserver;
 
 const onScopeChange = mock((_scope: string) => {});
 const onSearchChange = mock((_search: string) => {});
+const onShowArchived = mock(() => {});
 const PINS = ["pin-1", "pin-2"];
 
 function renderList({
@@ -120,6 +128,10 @@ function renderList({
 	search = "",
 	authorId = null as string | null,
 	workspaceId = null as string | null,
+	projectId = null as string | null,
+	archived = false,
+	currentUserId = undefined as string | undefined,
+	onTogglePin = mock((_pageId: string) => {}),
 } = {}) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
@@ -134,16 +146,23 @@ function renderList({
 				scope={scope}
 				authorId={authorId}
 				workspaceId={workspaceId}
+				projectId={projectId}
+				archived={archived}
+				onProjectChange={mock()}
+				onShowArchived={onShowArchived}
 				onSearchChange={onSearchChange}
 				onScopeChange={onScopeChange}
 				onAuthorChange={mock()}
 				onWorkspaceChange={mock()}
 				onOpenPage={mock()}
-				currentUserId={undefined}
+				currentUserId={currentUserId}
 				favoritePageIds={PINS}
 				favoritePageIdSet={new Set(PINS)}
-				onTogglePin={mock()}
+				onTogglePin={onTogglePin}
 				workspaceNames={new Map([["ws-1", "Workspace One"]])}
+				workspaceProjects={
+					new Map([["ws-1", { id: "project-1", name: "Project One" }]])
+				}
 				creatingWithAgent={false}
 				onCreateWithAgent={mock()}
 				searchDebounceMs={5}
@@ -174,9 +193,11 @@ const loadedPages = (view: ReturnType<typeof render>) =>
 beforeEach(() => {
 	onScopeChange.mockClear();
 	onSearchChange.mockClear();
+	onShowArchived.mockClear();
 	observed = [];
 	listInputs = [];
 	countsInputs = [];
+	deleteInputs = [];
 	counts = {
 		all: 1,
 		team: 1,
@@ -220,6 +241,18 @@ describe("PagesList server-side filtering", () => {
 	test("asks for the pinned tab by id, because pins are not a server column", async () => {
 		await renderList({ scope: "pinned" }).settled();
 		expect(listInputs[0]).toMatchObject({ scope: "all", ids: PINS });
+	});
+
+	test("asks for archived pages only when the Archived filter is on", async () => {
+		await renderList({ archived: true }).settled();
+		expect(listInputs[0]).toMatchObject({ archived: true });
+		expect(countsInputs[0]).toMatchObject({ archived: true });
+	});
+
+	test("resolves a project to its workspaces that have pages", async () => {
+		await renderList({ projectId: "project-1" }).settled();
+		expect(listInputs[0]).toMatchObject({ workspaceIds: ["ws-1"] });
+		expect(listInputs[0]?.workspaceId).toBeUndefined();
 	});
 
 	test("asks for one batch, not the whole organization", async () => {
@@ -386,5 +419,74 @@ describe("PagesList pinned tab", () => {
 		await settled();
 		expect(view.queryByText("Pinned")).toBeTruthy();
 		expect(onScopeChange).not.toHaveBeenCalled();
+	});
+});
+
+describe("PagesList archived filter", () => {
+	test("pressing Archived asks the route to switch, which clears the rest", async () => {
+		const { view, settled } = renderList({ search: "report" });
+		await settled();
+		fireEvent.mouseDown(view.getByRole("tab", { name: "Archived" }), {
+			button: 0,
+			ctrlKey: false,
+		});
+		expect(onShowArchived).toHaveBeenCalledTimes(1);
+	});
+
+	test("a scope tab leaves the archived view through the scope change", async () => {
+		const { view, settled } = renderList({ archived: true });
+		await settled();
+		expect(
+			view.getByRole("tab", { name: "Archived" }).getAttribute("data-state"),
+		).toBe("active");
+		fireEvent.mouseDown(view.getByRole("tab", { name: /Team/ }), {
+			button: 0,
+			ctrlKey: false,
+		});
+		expect(onScopeChange).toHaveBeenCalledWith("team");
+		expect(onShowArchived).not.toHaveBeenCalled();
+	});
+
+	test("shows the pinned tab from the local pins before the counts answer", async () => {
+		answerCounts = neverAnswers;
+		const { view } = renderList();
+		await waitFor(() => expect(listInputs.length).toBeGreaterThan(0));
+		expect(view.queryByRole("tab", { name: /Pinned/ })).not.toBeNull();
+	});
+});
+
+describe("PagesList delete", () => {
+	async function deleteOwnPage(pageId: string) {
+		answerList = () => ({
+			items: [{ ...page(pageId), createdByUserId: "owner" }],
+			nextCursor: null,
+		});
+		const onTogglePin = mock((_pageId: string) => {});
+		const { view, settled } = renderList({
+			currentUserId: "owner",
+			onTogglePin,
+		});
+		await settled();
+		const trigger = view.getByRole("button", {
+			name: `Actions for Page ${pageId}`,
+		});
+		fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+		fireEvent.click(await view.findByRole("menuitem", { name: /Delete/ }));
+		fireEvent.click(await view.findByRole("button", { name: "Delete page" }));
+		await waitFor(() => expect(deleteInputs).toEqual([{ id: pageId }]));
+		await waitFor(() =>
+			expect(view.queryByRole("button", { name: "Delete page" })).toBeNull(),
+		);
+		return onTogglePin;
+	}
+
+	test("unpins a pinned page it deletes, so no pin outlives its page", async () => {
+		const onTogglePin = await deleteOwnPage("pin-1");
+		expect(onTogglePin).toHaveBeenCalledWith("pin-1");
+	});
+
+	test("leaves the pins alone when the deleted page was not pinned", async () => {
+		const onTogglePin = await deleteOwnPage("a");
+		expect(onTogglePin).not.toHaveBeenCalled();
 	});
 });

@@ -5,19 +5,27 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { SUPPORTED_LOCALES } from "@superset/i18n/locales";
+import { ACCEPTED_PROTOCOL_SCHEMES } from "@superset/shared/constants";
 import type { Configuration } from "electron-builder";
 import pkg from "./package.json";
 import {
 	packagedAsarUnpackGlobs,
 	packagedNodeModuleCopies,
+	packagedNodeModuleExclusions,
 } from "./runtime-dependencies";
+import { builderProductName } from "./scripts/builder-product-name";
 import { localizeMacDisplayName } from "./scripts/localize-display-name";
 
 const currentYear = new Date().getFullYear();
 const productName = pkg.productName;
-// productName names the bundle, userData, logs and the keychain entry, so it
-// never changes; the menu bar, Dock and launchers show displayName.
+// Squirrel.Mac renames the installed bundle when the executable name equals
+// the bundle file name, which breaks the terminal handoff of released builds.
+// The executable keeps this name so existing Superset.app installs stay put.
+export const legacyAppName = "Superset";
 export const displayName = process.env.DESKTOP_DISPLAY_NAME || productName;
+export const toInstallerFileName = (name: string) =>
+	name.trim().replace(/\s+/g, "-");
 const macIconPath = join(pkg.resources, "build/icons/icon.icns");
 const linuxIconPath = join(pkg.resources, "build/icons");
 const winIconPath = join(pkg.resources, "build/icons/icon.ico");
@@ -25,11 +33,30 @@ const dmgBackgroundPath = join(
 	pkg.resources,
 	"build/installer/background.tiff",
 );
+const extraResourceDirs = [
+	"migrations",
+	"host-migrations",
+	"chat-migrations",
+	"bin",
+];
+// Chromium names its macOS locale folders zh_CN, zh_CN_FEMININE, and so on.
+const macElectronLanguages = SUPPORTED_LOCALES.flatMap((locale) => {
+	const folder = locale.replace("-", "_");
+	return [
+		folder,
+		...["FEMININE", "MASCULINE", "NEUTER"].map(
+			(gender) => `${folder}_${gender}`,
+		),
+	];
+});
 
 const config: Configuration = {
 	appId: "com.superset.desktop",
-	productName,
-	afterPack: localizeMacDisplayName(displayName),
+	productName: builderProductName({
+		productName,
+		legacyProductName: legacyAppName,
+	}),
+	afterPack: localizeMacDisplayName(displayName, legacyAppName),
 	copyright: `Copyright © ${currentYear} Superset Inc.`,
 	electronVersion: pkg.devDependencies.electron.replace(/^\^/, ""),
 
@@ -60,45 +87,41 @@ const config: Configuration = {
 		"**/resources/tray/**/*",
 	],
 
-	// Extra resources placed outside asar archive (accessible via process.resourcesPath)
-	extraResources: [
-		// Database migrations - must be outside asar for drizzle-orm to read
-		{
-			from: "dist/resources/migrations",
-			to: "resources/migrations",
-			filter: ["**/*"],
-		},
-		{
-			from: "dist/resources/host-migrations",
-			to: "resources/host-migrations",
-			filter: ["**/*"],
-		},
-		{
-			from: "dist/resources/chat-migrations",
-			to: "resources/chat-migrations",
-			filter: ["**/*"],
-		},
-		{
-			from: "dist/resources/bin",
-			to: "resources/bin",
-			filter: ["**/*"],
-		},
-	],
+	// Extra resources placed outside asar archive (accessible via process.resourcesPath).
+	// Migrations must be outside asar for drizzle-orm to read.
+	extraResources: extraResourceDirs.map((dir) => ({
+		from: `dist/resources/${dir}`,
+		to: `resources/${dir}`,
+		filter: ["**/*"],
+	})),
 
+	// electron-builder moves top-level "!" patterns ahead of the includes, so an
+	// exclusion that must beat an include goes in that entry's own filter.
 	files: [
-		"dist/**/*",
+		{
+			from: "dist",
+			to: "dist",
+			// CI uploads source maps to Sentry during the build, which symbolicates by debug ID.
+			filter: [
+				"**/*",
+				"!**/*.map",
+				...extraResourceDirs.map((dir) => `!resources/${dir}/**`),
+			],
+		},
 		"package.json",
 		{
 			from: pkg.resources,
 			to: "resources",
-			filter: ["**/*"],
+			filter: ["**/*", "!build/icons/*.icns", "!build/icons/*.ico"],
 		},
 		// Runtime modules that stay external to the main bundle.
 		// bun creates symlinks for direct deps in workspace node_modules.
 		// The copy:native-modules script replaces symlinks with real files
 		// before building (required for Bun 1.3+ isolated installs).
 		...packagedNodeModuleCopies,
+		...packagedNodeModuleExclusions,
 		"!**/.DS_Store",
+		"!**/*.map",
 		"!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**",
 		"!**/node_modules/@openai/codex*/**",
 	],
@@ -113,6 +136,8 @@ const config: Configuration = {
 		// the last large file above ~1.7GB of contents. `shrink: true` (default) keeps
 		// the final artifact compact.
 		size: "4g",
+		title: displayName,
+		artifactName: `${toInstallerFileName(displayName)}-\${version}-\${arch}.\${ext}`,
 	},
 
 	// macOS
@@ -120,6 +145,7 @@ const config: Configuration = {
 		...(existsSync(macIconPath) ? { icon: macIconPath } : {}),
 		category: "public.app-category.utilities",
 		target: "default",
+		electronLanguages: macElectronLanguages,
 		// Personal fork: self-signed identity, no Apple Developer account. Signing
 		// still has to happen — Squirrel.Mac refuses to install an update onto an
 		// unsigned app — but hardened runtime needs a real Developer ID to launch,
@@ -137,7 +163,8 @@ const config: Configuration = {
 			// launch when it is not productName. The shown name is localized in
 			// afterPack.
 			CFBundleName: productName,
-			CFBundleDisplayName: productName,
+			CFBundleExecutable: legacyAppName,
+			CFBundleDisplayName: legacyAppName,
 			LSHasLocalizedDisplayName: true,
 			// Required for macOS microphone permission prompt
 			NSMicrophoneUsageDescription: `${displayName} needs microphone access for dictation in the chat composer and for voice-enabled tools like Codex transcription.`,
@@ -170,12 +197,18 @@ const config: Configuration = {
 
 	// fpm's default xz takes ~15 minutes on the 2 GB tree; gzip takes about
 	// one and costs roughly a tenth in download size.
-	deb: { compression: "gz" },
+	// The in-app update runs dpkg -i, which must replace the installed package.
+	// The control file's Vendor defaults to the maintainer.
+	deb: {
+		compression: "gz",
+		packageName: "superset",
+		maintainer: "Paradev <support@paradev.com>",
+	},
 
 	// Deep linking protocol
 	protocols: {
 		name: productName,
-		schemes: ["superset"],
+		schemes: [...ACCEPTED_PROTOCOL_SCHEMES],
 	},
 
 	// Linux
@@ -190,7 +223,7 @@ const config: Configuration = {
 		// no longer install by default; the deb needs nothing extra and installs
 		// the desktop entry and icon that the dock and deep links resolve.
 		target: ["AppImage", "deb"],
-		artifactName: `superset-\${version}-\${arch}.\${ext}`,
+		artifactName: `paradev-\${version}-\${arch}.\${ext}`,
 		// GNOME's app menus only show their heuristic "New Window" item
 		// intermittently for running apps; an explicit desktop action (the
 		// Chrome/VS Code approach) is always shown. The action relaunches with
@@ -205,9 +238,9 @@ const config: Configuration = {
 			entry: {
 				Name: displayName,
 				Actions: "new-window;",
-				// Electron sets the window class from the executable name, so the
-				// default (the product name) never matches and the dock shows a
-				// second, iconless entry for the running app.
+				// Electron sets the window class from package.json's desktopName,
+				// so the default (the product name) never matches and the dock
+				// shows a second, iconless entry for the running app.
 				StartupWMClass: "superset",
 			},
 			desktopActions: {

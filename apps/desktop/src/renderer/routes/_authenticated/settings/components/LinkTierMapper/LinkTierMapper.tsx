@@ -36,13 +36,15 @@ function fromSlot(slot: SlotValue): LinkAction | null {
 	return slot === "none" ? null : slot;
 }
 
-export interface LinkTierMapperProps {
+interface LinkTierMapperProps {
 	title: string;
 	description: string;
 	value: LinkTierMap;
 	onChange: (next: LinkTierMap) => void;
 	idPrefix: string;
 	surface: Surface;
+	/** What an unbound plain click does here. Hides "Do nothing" for it. */
+	plainDefault?: LinkAction;
 }
 
 export function LinkTierMapper({
@@ -52,6 +54,7 @@ export function LinkTierMapper({
 	onChange,
 	idPrefix,
 	surface,
+	plainDefault,
 }: LinkTierMapperProps) {
 	const searchQuery = useSettingsSearchQuery();
 	const isRightPaneAreaEnabled = useRightPaneAreaEnabled() === true;
@@ -76,6 +79,7 @@ export function LinkTierMapper({
 				{TIERS.map((tier) => {
 					const id = `${idPrefix}-${tier}`;
 					const base = surface === "file" ? FILE_ACTIONS : URL_ACTIONS;
+					const fallback = tier === "plain" ? plainDefault : undefined;
 					const actions: LinkAction[] =
 						surface === "url" &&
 						(isRightPaneAreaEnabled || value[tier] === "rightPane")
@@ -90,7 +94,7 @@ export function LinkTierMapper({
 								{modifierLabel(tier)}
 							</Label>
 							<Select
-								value={toSlot(value[tier])}
+								value={toSlot(value[tier] ?? fallback ?? null)}
 								onValueChange={(v) => pick(tier, v as SlotValue)}
 							>
 								<SelectTrigger
@@ -101,9 +105,15 @@ export function LinkTierMapper({
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="none">
-										<Trans>Do nothing</Trans>
-									</SelectItem>
+									{!fallback && (
+										<SelectItem value="none">
+											{surface === "url" && tier === "plain" ? (
+												<Trans>Show link menu</Trans>
+											) : (
+												<Trans>Do nothing</Trans>
+											)}
+										</SelectItem>
+									)}
 									{actions.map((action) => (
 										<SelectItem key={action} value={action}>
 											{actionLabel(action, surface)}

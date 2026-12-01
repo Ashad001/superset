@@ -5,7 +5,7 @@ import { CommandPrimitive } from "@superset/ui/command";
 import { SearchIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedValue } from "renderer/hooks/useDebouncedValue";
-import type { FilePosition } from "renderer/routes/_authenticated/_dashboard/v2-workspace/$workspaceId/types";
+import type { FilePosition } from "renderer/routes/_authenticated/_dashboard/workspace/$workspaceId/types";
 import { ContentMatchItem } from "./components/ContentMatchItem";
 import { useContentSearch } from "./hooks/useContentSearch";
 
