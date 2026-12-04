@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { cn } from "@superset/ui/utils";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -21,10 +22,19 @@ interface FindBarProps {
 	onClose: () => void;
 	/** Opens with this term already searched, e.g. the term that located the file. */
 	initialQuery?: string;
+	docked?: boolean;
 }
 
-/** Chrome-style find-in-page bar, floating over the page like the real thing. */
-export function FindBar({ target, onClose, initialQuery = "" }: FindBarProps) {
+/**
+ * Chrome-style find-in-page bar. `docked` draws it as a row above the content:
+ * a browser pane's page is a native view, and host UI drawn over it freezes it.
+ */
+export function FindBar({
+	target,
+	onClose,
+	initialQuery = "",
+	docked = false,
+}: FindBarProps) {
 	const { t } = useLingui();
 	const [query, setQuery] = useState(initialQuery);
 	const [match, setMatch] = useState<{ ordinal: number; total: number } | null>(
@@ -90,7 +100,14 @@ export function FindBar({ target, onClose, initialQuery = "" }: FindBarProps) {
 	};
 
 	return (
-		<div className="pointer-events-auto absolute right-3 top-3 z-30 flex items-center gap-1 rounded-md border border-border bg-popover px-2 py-1 text-xs shadow-md">
+		<div
+			className={cn(
+				"flex items-center gap-1 px-2 py-1 text-xs",
+				docked
+					? "shrink-0 justify-end border-b border-border bg-background"
+					: "pointer-events-auto absolute right-3 top-3 z-30 rounded-md border border-border bg-popover shadow-md",
+			)}
+		>
 			<input
 				ref={inputRef}
 				value={query}
