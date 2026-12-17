@@ -26,7 +26,8 @@ class FakeAcpAgent {
 	 * session does. */
 	loadFails = false;
 	/** Answer session/load with this error instead. */
-	loadError: { code: number; message: string } | null = null;
+	loadError: { code: number; message: string; data?: unknown } | null = null;
+	forkLoadError: { code: number; message: string } | null = null;
 	/** Answer nothing, as an agent stuck on a login prompt does. */
 	silent = false;
 	/** What the agent answers `initialize` with; older agents answer 1. */
@@ -67,7 +68,7 @@ class FakeAcpAgent {
 	 * rate-limited Claude does. */
 	promptFailure: {
 		updates: Record<string, unknown>[];
-		error: { code: number; message: string };
+		error: { code: number; message: string; data?: unknown };
 	} | null = null;
 	/** Answer session/prompt once the message is inserted, as a v2 agent does. */
 	insertOnPrompt = false;
@@ -318,6 +319,12 @@ class FakeAcpAgent {
 		return this.sent.find((f) => f.id === 9001);
 	}
 
+	private loadErrorFor(frame: { params?: Record<string, unknown> }) {
+		return frame.params?.sessionId === "sess-forked"
+			? this.forkLoadError
+			: this.loadError;
+	}
+
 	private onSend(line: string): void {
 		const frame = JSON.parse(line) as {
 			id?: number;
@@ -399,8 +406,12 @@ class FakeAcpAgent {
 				}
 			} else if (frame.method === "session/fork") {
 				this.respond(frame.id as number, { sessionId: "sess-forked" });
-			} else if (resumes && this.loadError) {
-				this.deliver({ jsonrpc: "2.0", id: frame.id, error: this.loadError });
+			} else if (resumes && this.loadErrorFor(frame)) {
+				this.deliver({
+					jsonrpc: "2.0",
+					id: frame.id,
+					error: this.loadErrorFor(frame),
+				});
 			} else if (resumes && this.loadFails) {
 				this.deliver({
 					jsonrpc: "2.0",
@@ -580,6 +591,7 @@ function startAdapter(
 	adapterOptions: Pick<
 		AcpAdapterOptions,
 		| "defaultModeId"
+		| "failureReply"
 		| "replanFromModeId"
 		| "requestTimeoutMs"
 		| "clientApprovalModes"
@@ -718,6 +730,94 @@ describe("AcpAdapter", () => {
 		const turns = events.flatMap((e) => (e.kind === "turn" ? [e.turn] : []));
 		expect(turns.at(-1)?.status).toBe("failed");
 		expect(turns.at(-1)?.error?.kind).toBe("usage_limit");
+		await adapter.dispose();
+	});
+
+	it("a turn refused before any usage reports the limit from the error's own data", async () => {
+		const agent = new FakeAcpAgent();
+		agent.promptFailure = {
+			updates: [],
+			error: {
+				code: -32603,
+				message: "Internal error: Come back later.",
+				data: {
+					errorKind: "rate_limit",
+					rateLimit: {
+						status: "rejected",
+						resetsAt: 1795557600,
+						rateLimitType: "seven_day_overage_included",
+						isUsingOverage: false,
+					},
+				},
+			},
+		};
+		const { adapter, events } = startAdapter(agent);
+		await flush();
+		adapter.prompt([{ type: "text", text: "go" }]);
+		await flush(20);
+		const limit = sessionsOf(events)
+			.flatMap((session) => (session.usageLimit ? [session.usageLimit] : []))
+			.at(-1);
+		expect(limit?.resetsAtMs).toBe(1795557600_000);
+		expect(limit?.window).toBe("seven_day_overage_included");
+		const turns = events.flatMap((e) => (e.kind === "turn" ? [e.turn] : []));
+		expect(turns.at(-1)?.error?.kind).toBe("usage_limit");
+		await adapter.dispose();
+	});
+
+	it("a refusal the Claude agent reports with no window is a limit by the CLI's wording, and a passing rate limit is not", async () => {
+		const failed = async (message: string) => {
+			const agent = new FakeAcpAgent();
+			agent.promptFailure = {
+				updates: [],
+				error: { code: -32603, message, data: { errorKind: "rate_limit" } },
+			};
+			const { adapter, events } = startAdapter(agent);
+			await flush();
+			adapter.prompt([{ type: "text", text: "go" }]);
+			await flush(20);
+			await adapter.dispose();
+			return {
+				limit: sessionsOf(events)
+					.flatMap((session) =>
+						session.usageLimit ? [session.usageLimit] : [],
+					)
+					.at(-1),
+				kind: events.flatMap((e) => (e.kind === "turn" ? [e.turn] : [])).at(-1)
+					?.error?.kind,
+			};
+		};
+		const refused = await failed(
+			"Internal error: You've hit your Fable limit · resets Nov 24 at 2pm (America/Los_Angeles).",
+		);
+		expect(refused.kind).toBe("usage_limit");
+		expect(refused.limit).toEqual({ hitAtMs: 1 });
+		const passing = await failed(
+			"Internal error: API Error: 429 Too many requests, slow down.",
+		);
+		expect(passing.limit).toBeUndefined();
+		expect(passing.kind).not.toBe("usage_limit");
+	});
+
+	it("a quota refusal is a limit even when its words do not say so", async () => {
+		const agent = new FakeAcpAgent();
+		const words = "This API key's project budget is used up.";
+		agent.promptFailure = {
+			updates: [],
+			error: { code: -32003, message: words, data: { poolId: "codex" } },
+		};
+		const { adapter, events } = startAdapter(agent);
+		await flush();
+		adapter.prompt([{ type: "text", text: "go" }]);
+		await flush(20);
+		const turn = events
+			.flatMap((e) => (e.kind === "turn" ? [e.turn] : []))
+			.at(-1);
+		expect(turn?.error?.kind).toBe("usage_limit");
+		expect(turn?.error?.message).toBe(words);
+		expect(
+			sessionsOf(events).some((session) => session.usageLimit !== undefined),
+		).toBe(true);
 		await adapter.dispose();
 	});
 
@@ -1328,6 +1428,116 @@ describe("AcpAdapter", () => {
 		await adapter.dispose();
 	});
 
+	describe("a prompt sent before the agent started", () => {
+		const startGated = (agent: FakeAcpAgent, resume?: string) => {
+			let launched = () => {};
+			const started = startAdapter(
+				agent,
+				resume,
+				{},
+				{
+					launch: () =>
+						new Promise((resolve) => {
+							launched = () => resolve({ command: "fake" });
+						}),
+				},
+			);
+			return { ...started, launched: () => launched() };
+		};
+		const turnsOf = (events: AdapterEvent[]) =>
+			events.flatMap((e) => (e.kind === "turn" ? [e.turn] : []));
+		const prompt = (adapter: AcpAdapter, text: string) =>
+			adapter.prompt([{ type: "text", text }]);
+
+		it("opens its turn at once, keeps the session starting, and runs under that turn", async () => {
+			const agent = new FakeAcpAgent();
+			const { adapter, events, launched } = startGated(agent);
+			prompt(adapter, "hi");
+			await flush();
+
+			expect(turnsOf(events).map((turn) => turn.status)).toEqual(["running"]);
+			expect(sessionsOf(events).map((s) => s.status)).toEqual(["starting"]);
+
+			launched();
+			await flush(40);
+
+			expect(agent.sent.map((f) => f.method)).toContain("session/prompt");
+			expect(new Set(turnsOf(events).map((turn) => turn.id)).size).toBe(1);
+			expect(turnsOf(events).at(-1)?.status).toBe("completed");
+			await adapter.dispose();
+		});
+
+		it("on a resume, is sent and completes", async () => {
+			const agent = new FakeAcpAgent();
+			const { adapter, events, launched } = startGated(agent, "sess-1");
+			prompt(adapter, "hi");
+			launched();
+			await flush(40);
+
+			expect(agent.sent.map((f) => f.method)).toContain("session/prompt");
+			expect(turnsOf(events).at(-1)?.status).toBe("completed");
+			expect(
+				turnsOf(events).filter((t) => t.status === "running"),
+			).toHaveLength(1);
+			await adapter.dispose();
+		});
+
+		it("runs each of two prompts in order and leaves no turn running", async () => {
+			const agent = new FakeAcpAgent();
+			const { adapter, events, launched } = startGated(agent);
+			prompt(adapter, "one");
+			prompt(adapter, "two");
+			launched();
+			await flush(80);
+
+			const prompts = agent.sent.filter((f) => f.method === "session/prompt");
+			expect(prompts.map((f) => JSON.stringify(f.params))).toEqual([
+				expect.stringContaining("one"),
+				expect.stringContaining("two"),
+			]);
+			const last = new Map(
+				turnsOf(events).map((turn) => [turn.id, turn.status]),
+			);
+			expect([...last.values()]).toEqual(["completed", "completed"]);
+			await adapter.dispose();
+		});
+
+		it("cancelled, is never sent and ends interrupted, also when the agent is signed out", async () => {
+			for (const signedOut of [false, true]) {
+				const agent = new FakeAcpAgent();
+				if (signedOut) agent.newSessionError = "Authentication required";
+				const { adapter, events, launched } = startGated(agent);
+				prompt(adapter, "hi");
+				adapter.cancelTurn();
+				launched();
+				await flush(40);
+
+				expect(agent.sent.map((f) => f.method)).not.toContain("session/prompt");
+				expect(turnsOf(events).map((turn) => turn.status)).toEqual([
+					"running",
+					"interrupted",
+				]);
+				await adapter.dispose();
+			}
+		});
+
+		it("fails once when the session cannot open", async () => {
+			for (const error of ["Authentication required", "boom"]) {
+				const agent = new FakeAcpAgent();
+				agent.newSessionError = error;
+				const { adapter, events, launched } = startGated(agent);
+				prompt(adapter, "hi");
+				launched();
+				await flush(40);
+
+				const turns = turnsOf(events);
+				expect(new Set(turns.map((turn) => turn.id)).size).toBe(1);
+				expect(turns.filter((t) => t.status === "failed")).toHaveLength(1);
+				await adapter.dispose();
+			}
+		});
+	});
+
 	it("never emits an item with an empty turnId (history replay before any turn)", async () => {
 		const agent = new FakeAcpAgent();
 		let counter = 0;
@@ -1775,6 +1985,36 @@ describe("AcpAdapter", () => {
 		expect(
 			itemsOf(events).find((item) => item.id.endsWith(":msg_7")),
 		).toMatchObject({ agentMessageId: "msg_7" });
+		await adapter.dispose();
+	});
+
+	it("keeps a thought out of the reply that has the same message id", async () => {
+		const agent = new FakeAcpAgent();
+		agent.holdPrompts = true;
+		const { adapter, events } = startAdapter(agent);
+		await flush();
+		adapter.prompt([{ type: "text", text: "count" }]);
+		await flush();
+		agent.notify("sess-1", {
+			sessionUpdate: "agent_thought_chunk",
+			messageId: "msg_7",
+			content: { type: "text", text: "Checking the recurrence." },
+		});
+		agent.notify("sess-1", {
+			sessionUpdate: "agent_message_chunk",
+			messageId: "msg_7",
+			content: { type: "text", text: "153" },
+		});
+		agent.releasePrompts("end_turn");
+		await flush();
+
+		const items = itemsOf(events);
+		expect(
+			items.filter((item) => item.kind === "agent_message").at(-1),
+		).toMatchObject({ text: "153" });
+		expect(
+			items.filter((item) => item.kind === "reasoning").at(-1),
+		).toMatchObject({ text: "Checking the recurrence." });
 		await adapter.dispose();
 	});
 
@@ -2366,6 +2606,47 @@ describe("AcpAdapter on protocol v2", () => {
 		expect(bash && "mcpServer" in bash ? bash.mcpServer : undefined).toBe(
 			undefined,
 		);
+
+		await adapter.dispose();
+	});
+
+	it("names the MCP server and tool of a pdev MCP call from its tool name", async () => {
+		const agent = new FakeAcpAgent();
+		const { adapter, events } = startAdapter(agent);
+		await flush();
+
+		agent.notify("sess-1", {
+			sessionUpdate: "tool_call_update",
+			toolCallId: "tc-mcp",
+			name: "mcp__linear__list_issues",
+			title: "mcp__linear__list_issues",
+			kind: "other",
+			status: "pending",
+		});
+		agent.notify("sess-1", {
+			sessionUpdate: "tool_call_update",
+			toolCallId: "tc-mcp",
+			status: "completed",
+		});
+		agent.notify("sess-1", {
+			sessionUpdate: "tool_call_update",
+			toolCallId: "tc-bash",
+			name: "bash",
+			title: "ls",
+			kind: "execute",
+		});
+		await flush();
+
+		const toolCalls = itemsOf(events).filter((i) => i.kind === "tool_call");
+		const mcpCalls = toolCalls.filter((i) => i.id === "tc-mcp");
+		const last = mcpCalls[mcpCalls.length - 1];
+		expect(last && "mcpServer" in last ? last.mcpServer : null).toEqual({
+			name: "linear",
+			tool: "list_issues",
+		});
+		const bash = toolCalls.find((i) => i.id === "tc-bash");
+		expect(bash).toBeDefined();
+		expect(bash && "mcpServer" in bash).toBe(false);
 
 		await adapter.dispose();
 	});
@@ -7510,6 +7791,104 @@ describe("AcpAdapter images", () => {
 });
 
 describe("AcpAdapter when the agent fails", () => {
+	it("an error the agent writes as its reply fails the turn", async () => {
+		const agent = new FakeAcpAgent();
+		agent.holdPrompts = true;
+		const { adapter, events } = startAdapter(
+			agent,
+			undefined,
+			{},
+			{
+				failureReply: /^⚠\s*/,
+			},
+		);
+		await flush();
+		adapter.prompt([{ type: "text", text: "hi" }]);
+		await flush();
+
+		agent.notify("sess-1", {
+			sessionUpdate: "agent_message_chunk",
+			content: {
+				type: "text",
+				text: "\n⚠ NOT_FOUND (code 404): Requested entity was not found.",
+			},
+		});
+		agent.releasePrompts("end_turn");
+		await flush();
+
+		const turn = events
+			.flatMap((e) => (e.kind === "turn" ? [e.turn] : []))
+			.at(-1);
+		expect(turn?.status).toBe("failed");
+		expect(turn?.error?.message).toBe(
+			"NOT_FOUND (code 404): Requested entity was not found.",
+		);
+
+		await adapter.dispose();
+	});
+
+	it("a cancelled turn whose reply starts with the error mark is interrupted", async () => {
+		const agent = new FakeAcpAgent();
+		agent.holdPrompts = true;
+		const { adapter, events } = startAdapter(
+			agent,
+			undefined,
+			{},
+			{
+				failureReply: /^⚠\s*/,
+			},
+		);
+		await flush();
+		adapter.prompt([{ type: "text", text: "hi" }]);
+		await flush();
+
+		agent.notify("sess-1", {
+			sessionUpdate: "agent_message_chunk",
+			content: { type: "text", text: "⚠ This command deletes" },
+		});
+		agent.releasePrompts("cancelled");
+		await flush();
+
+		const turn = events
+			.flatMap((e) => (e.kind === "turn" ? [e.turn] : []))
+			.at(-1);
+		expect(turn?.status).toBe("interrupted");
+
+		await adapter.dispose();
+	});
+
+	it("a reply that starts with the error mark completes a turn that reports usage", async () => {
+		const agent = new FakeAcpAgent();
+		agent.holdPrompts = true;
+		const { adapter, events } = startAdapter(
+			agent,
+			undefined,
+			{},
+			{
+				failureReply: /^⚠\s*/,
+			},
+		);
+		await flush();
+		adapter.prompt([{ type: "text", text: "hi" }]);
+		await flush();
+
+		agent.notify("sess-1", {
+			sessionUpdate: "agent_message_chunk",
+			content: { type: "text", text: "⚠ This command deletes the branch." },
+		});
+		agent.releasePrompts("end_turn", {
+			usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+		});
+		await flush();
+
+		const turn = events
+			.flatMap((e) => (e.kind === "turn" ? [e.turn] : []))
+			.at(-1);
+		expect(turn?.status).toBe("completed");
+
+		await adapter.dispose();
+	});
+
 	it("fails the running turn when the agent exits mid-turn", async () => {
 		const agent = new FakeAcpAgent();
 		agent.holdPrompts = true;
@@ -7637,6 +8016,160 @@ describe("AcpAdapter when the agent fails", () => {
 
 			await adapter.dispose();
 		}
+	});
+
+	it("names the agent's reason when a bare Internal error stops a resume", async () => {
+		const agent = new FakeAcpAgent();
+		agent.protocolVersion = 1;
+		const reason =
+			"Cannot change this thread's model provider from `openai` to `paradev-router` on resume";
+		agent.loadError = {
+			code: -32603,
+			message: "Internal error",
+			data: { details: reason },
+		};
+		const { adapter, events } = startAdapter(agent, "sess-1");
+		await flush(40);
+
+		const notice = itemsOf(events).find((i) => i.kind === "notice");
+		expect(textOf(notice)).toBe(
+			`Could not reopen this conversation. session/load: ${reason}`,
+		);
+
+		await adapter.dispose();
+	});
+
+	it("continues a chat in a fork when its model provider is no longer the one in use", async () => {
+		for (const [data, notice] of [
+			[
+				{
+					reason: "model_provider_mismatch",
+					modelProvider: "openai",
+					currentModelProvider: "paradev-router",
+				},
+				'This chat was on model provider "openai", and the agent now uses "paradev-router".',
+			],
+			[
+				{
+					reason: "model_provider_not_configured",
+					modelProvider: "paradev-router",
+				},
+				'This chat was on model provider "paradev-router", which is no longer set up.',
+			],
+		] as const) {
+			const agent = new FakeAcpAgent();
+			agent.loadError = {
+				code: -32600,
+				message: "Invalid request",
+				data: { ...data, sessionId: "sess-1" },
+			};
+			const { adapter, events } = startAdapter(agent, "sess-1");
+			await flush(40);
+
+			expect(
+				agent.sent.map((f) => [
+					f.method,
+					(f.params as { sessionId?: string } | undefined)?.sessionId,
+				]),
+			).toEqual([
+				["initialize", undefined],
+				["session/resume", "sess-1"],
+				["session/fork", "sess-1"],
+				["session/resume", "sess-forked"],
+			]);
+			const session = sessionsOf(events).at(-1);
+			expect(session?.status).toBe("idle");
+			expect(session?.harnessSessionId).toBe("sess-forked");
+			const items = itemsOf(events);
+			expect(items.map(textOf)).toContain("On it.");
+			expect(items.at(-1)?.kind).toBe("notice");
+			expect(textOf(items.at(-1))).toBe(
+				`${notice} It continues in a copy of the conversation. The original is unchanged.`,
+			);
+
+			await adapter.dispose();
+		}
+	});
+
+	it("says a quietly reopened chat continues in a copy", async () => {
+		const agent = new FakeAcpAgent();
+		agent.loadError = {
+			code: -32600,
+			message: "Invalid request",
+			data: {
+				reason: "model_provider_mismatch",
+				modelProvider: "openai",
+				currentModelProvider: "paradev-router",
+			},
+		};
+		const adapter = new AcpAdapter({
+			command: "fake",
+			createTransport: (_opts, handlers) => agent.transport(handlers),
+			now: () => 1,
+			mintId: () => "x",
+		});
+		const events: AdapterEvent[] = [];
+		void collect(
+			adapter.start({
+				cwd: "/work",
+				resume: { harnessSessionId: "sess-1", quiet: true },
+			}),
+			events,
+		);
+		await flush(40);
+
+		expect(itemsOf(events).map((i) => i.kind)).toEqual(["notice"]);
+		expect(sessionsOf(events).at(-1)?.harnessSessionId).toBe("sess-forked");
+
+		await adapter.dispose();
+	});
+
+	it("keeps the copy as the chat's session when it cannot be opened", async () => {
+		const agent = new FakeAcpAgent();
+		agent.loadError = {
+			code: -32600,
+			message: "Invalid request",
+			data: {
+				reason: "model_provider_not_configured",
+				modelProvider: "paradev-router",
+			},
+		};
+		agent.forkLoadError = {
+			code: -32002,
+			message: "Resource not found: sess-forked",
+		};
+		const { adapter, events } = startAdapter(agent, "sess-1");
+		await flush(40);
+
+		const sessions = sessionsOf(events);
+		expect(sessions.map((s) => s.harnessSessionId)).toContain("sess-forked");
+		expect(sessions.at(-1)?.status).toBe("dead");
+		expect(textOf(itemsOf(events).find((i) => i.kind === "notice"))).toBe(
+			"Could not reopen this conversation. session/resume: Resource not found: sess-forked",
+		);
+
+		await adapter.dispose();
+	});
+
+	it("keeps a resume dead after a provider change when the agent cannot fork", async () => {
+		const agent = new FakeAcpAgent();
+		agent.sessionCapabilities = null;
+		agent.loadError = {
+			code: -32600,
+			message: "Invalid request",
+			data: {
+				reason: "model_provider_mismatch",
+				modelProvider: "openai",
+				currentModelProvider: "paradev-router",
+			},
+		};
+		const { adapter, events } = startAdapter(agent, "sess-1");
+		await flush(40);
+
+		expect(agent.sent.map((f) => f.method)).not.toContain("session/fork");
+		expect(sessionsOf(events).at(-1)?.status).toBe("dead");
+
+		await adapter.dispose();
 	});
 
 	it("opens a new session when the agent does not know the session id", async () => {

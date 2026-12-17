@@ -470,6 +470,20 @@ export const serverErrorMessages: Record<
 					"This environment has no repositories. Create an environment with repositories in Settings, then start the workspace from it",
 			}),
 		),
+	"serverError.cloudWorkspace.environmentHasNoTemplate": () =>
+		i18n._(
+			msg({
+				message:
+					"This environment's current build has no template for new workspaces. Restore an earlier build in the environment's history, then start the workspace again",
+			}),
+		),
+	"serverError.environment.workspaceWithoutDrive": () =>
+		i18n._(
+			msg({
+				message:
+					"This workspace keeps its files on the old storage layout, so it cannot be saved as an environment. Start a new workspace and save that one instead",
+			}),
+		),
 	"serverError.environment.repositoryNotConnected": () =>
 		i18n._(
 			msg({
@@ -490,17 +504,17 @@ export const serverErrorMessages: Record<
 				message: `Your organization has reached its environment limit (${params?.limit}). Archive an environment, or upgrade in Settings, Billing to add more.`,
 			}),
 		),
+	"serverError.environment.workspaceStartedDuringPromote": () =>
+		i18n._(
+			msg({
+				message: "The workspace started while it was being saved. Try again.",
+			}),
+		),
 	"serverError.environment.notIncluded": () =>
 		i18n._(
 			msg({
 				message:
 					"Your plan does not include cloud environments. Upgrade in Settings, Billing to create one.",
-			}),
-		),
-	"serverError.environment.workspaceOnDrive": () =>
-		i18n._(
-			msg({
-				message: "This workspace cannot become an environment yet",
 			}),
 		),
 	"serverError.githubUser.notConfigured": () =>
@@ -786,6 +800,12 @@ export const serverErrorMessages: Record<
 		i18n._(
 			msg({
 				message: "Rate limit exceeded.",
+			}),
+		),
+	"serverError.leaderboard.hostIdReservedForCloudWorkspaces": () =>
+		i18n._(
+			msg({
+				message: "That host id is reserved for cloud workspaces.",
 			}),
 		),
 	"serverError.leaderboard.thatHandleIsTaken": () =>

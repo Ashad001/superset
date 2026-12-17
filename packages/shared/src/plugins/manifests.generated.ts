@@ -1148,6 +1148,322 @@ export const FIRST_PARTY_MANIFESTS = {
 		},
 		"skills": []
 	} as const,
+	"traceroot": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "traceroot",
+		"version": "1.0.1",
+		"description": "The open-source platform that continuously improves your AI agents. Find the patterns in your agent's production issues. Ship verified fixes with your coding agent.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"traceroot",
+			"tracing",
+			"observability",
+			"llm",
+			"agents"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "traceroot",
+					"category": "Developer tools",
+					"icon": "traceroot"
+				},
+				"connector": {
+					"slug": "traceroot_mcp"
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://mcp.traceroot.ai/mcp"
+				}
+			}
+		},
+		"skills": [
+			{
+				"name": "debug-with-traceroot",
+				"description": "Find out why an agent run failed, looped, hallucinated, or was slow or expensive from its traceroot trace. Use when the user pastes a trace id or link, says their agent gave a wrong answer or broke, or asks what happened in a run or session."
+			},
+			{
+				"name": "query-traceroot-metrics",
+				"description": "Answer how many, how much, p95 latency, cost by model, error rate, or what a dashboard shows. Use when the user asks for numbers about their agent's traffic, cost, or errors."
+			},
+			{
+				"name": "triage-traceroot-findings",
+				"description": "Work through what traceroot's detectors flagged. Rank it, group findings that one fix would remove, and tie each to code. Use when the user asks what's broken in their agent, what to fix first, or what the detectors or alerts caught this week."
+			}
+		]
+	} as const,
+	"axiom": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "axiom",
+		"version": "1.0.0",
+		"description": "Query production logs, traces and metrics in Axiom: explore datasets, run APL and MPL queries, and review dashboards and monitors.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"axiom",
+			"logs",
+			"metrics",
+			"traces",
+			"observability",
+			"debugging"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "Axiom",
+					"category": "Developer tools",
+					"icon": "axiom"
+				},
+				"connector": {
+					"slug": "axiom_mcp"
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://mcp.axiom.co/mcp"
+				}
+			}
+		},
+		"skills": []
+	} as const,
+	"gitlab": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "gitlab",
+		"version": "1.0.0",
+		"description": "Work with GitLab.com projects: read and review merge requests, manage work items, browse repositories, and run CI/CD pipelines.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"gitlab",
+			"merge-requests",
+			"issues",
+			"ci",
+			"pipelines",
+			"code-review"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "GitLab",
+					"category": "Developer tools",
+					"icon": "gitlab"
+				},
+				"connector": {
+					"slug": "gitlab_mcp"
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://gitlab.com/api/v4/mcp"
+				}
+			}
+		},
+		"skills": []
+	} as const,
+	"apify": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "apify",
+		"version": "1.0.1",
+		"description": "Scrape and extract web data with Apify: find and run Actors, read their datasets and runs, and search the Apify docs.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"apify",
+			"scraping",
+			"crawling",
+			"actors",
+			"web-data"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "Apify",
+					"category": "Data & APIs",
+					"icon": "apify"
+				},
+				"connector": {
+					"slug": "apify_mcp"
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://mcp.apify.com"
+				}
+			}
+		},
+		"skills": []
+	} as const,
+	"cloudflare": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "cloudflare",
+		"version": "1.0.0",
+		"description": "Manage your Cloudflare account through the full Cloudflare API: Workers, DNS, R2, D1, KV, Pages, zones and more, and search the Cloudflare developer docs.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"cloudflare",
+			"workers",
+			"dns",
+			"r2",
+			"d1",
+			"infrastructure"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "Cloudflare",
+					"category": "Developer tools",
+					"icon": "cloudflare"
+				},
+				"connector": {
+					"slug": "cloudflare_mcp"
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://mcp.cloudflare.com/mcp"
+				}
+			}
+		},
+		"skills": []
+	} as const,
+	"context7": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "context7",
+		"version": "1.0.0",
+		"description": "Get current documentation and code examples for libraries, frameworks, SDKs and APIs from Context7.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"context7",
+			"documentation",
+			"libraries",
+			"frameworks",
+			"sdk"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "Context7",
+					"category": "Developer tools",
+					"icon": "context7"
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://mcp.context7.com/mcp"
+				}
+			}
+		},
+		"skills": []
+	} as const,
+	"prisma": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "prisma",
+		"version": "1.0.0",
+		"description": "Manage Prisma Postgres databases, run SQL, restore backups, and work with Prisma Compute deployments and Object Storage in a Prisma workspace.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"prisma",
+			"postgres",
+			"database",
+			"sql",
+			"orm",
+			"compute"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "Prisma",
+					"category": "Data & APIs",
+					"icon": "prisma"
+				},
+				"connector": {
+					"slug": "prisma_mcp"
+				},
+				"bind": {
+					"headers": {
+						"Authorization": "Bearer ${config.access_token}"
+					}
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://mcp.prisma.io/mcp"
+				}
+			}
+		},
+		"skills": []
+	} as const,
+	"airtable": {
+		"$schema": "https://superset.sh/schemas/plugin/1.0.0.json",
+		"name": "airtable",
+		"version": "1.0.1",
+		"description": "Read and update Airtable bases: find workspaces and bases, read schemas, list and edit records, and work with interface pages.",
+		"author": {
+			"name": "Paradev",
+			"url": "https://paradev.com"
+		},
+		"homepage": "https://docs.paradev.com",
+		"repository": "https://github.com/paradevai/paradev",
+		"license": "MIT",
+		"keywords": [
+			"airtable",
+			"database",
+			"spreadsheet",
+			"records",
+			"bases",
+			"no-code"
+		],
+		"extensions": {
+			"superset": {
+				"interface": {
+					"displayName": "Airtable",
+					"category": "Productivity",
+					"icon": "airtable"
+				},
+				"connector": {
+					"slug": "airtable_mcp"
+				},
+				"mcp": {
+					"type": "streamable-http",
+					"url": "https://mcp.airtable.com/mcp"
+				}
+			}
+		},
+		"skills": []
+	} as const,
 } as const;
 
 export type FirstPartyPluginName = keyof typeof FIRST_PARTY_MANIFESTS;

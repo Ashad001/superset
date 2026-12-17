@@ -4,6 +4,7 @@ import { formatCurrency, formatNumber } from "@superset/i18n/format";
 import {
 	finiteSeatLimit,
 	gbHourPackPricePerGbHour,
+	machineSpec,
 	PLAN_PRICE_CURRENCY,
 	type PlanFamily,
 } from "./billing";
@@ -20,7 +21,7 @@ export interface ComparisonRow {
 		paid: ComparisonValue | null,
 		enterprise: ComparisonValue | null,
 	];
-	cloud?: "gbHours" | "environments" | "pack";
+	cloud?: "gbHours" | "environments" | "largestMachine" | "pack";
 	/** Read from the plan's catalog values, falling back to `values[1]`. */
 	family?: "members";
 }
@@ -35,6 +36,7 @@ export interface FamilyComparisonValues {
 	members: string | null;
 	gbHours: string | null;
 	environments: string | null;
+	largestMachine: string | null;
 	pack: string | null;
 }
 
@@ -47,6 +49,8 @@ const CUSTOM = msg({ message: "Custom" });
 const MEMBERS_UP_TO = msg({ message: "Up to {count}", context: "members" });
 
 const PACK_PRICE = msg({ message: "{price} per GB-hour" });
+
+const MACHINE_SPEC = msg({ message: "{vcpuCount} vCPU · {memory} GB" });
 
 export const COMPARISON_SECTIONS: ComparisonSection[] = [
 	{
@@ -96,6 +100,12 @@ export const COMPARISON_SECTIONS: ComparisonSection[] = [
 				label: msg({ message: "Cloud environments" }),
 				values: [null, null, CUSTOM],
 				cloud: "environments",
+			},
+			{
+				id: "largestMachine",
+				label: msg({ message: "Largest machine" }),
+				values: [null, null, CUSTOM],
+				cloud: "largestMachine",
 			},
 			{
 				id: "gbHourPacks",
@@ -254,6 +264,9 @@ export function familyComparisonValues(
 		formatNumber(value, { maximumFractionDigits: 0 }, locale);
 	const gbHoursPerSeat = family.advertisedGbHoursPerSeat;
 	const memberCap = finiteSeatLimit(family.maxSeats);
+	const largest = family.largestMachineSize
+		? machineSpec(family.largestMachineSize)
+		: null;
 	return {
 		members:
 			family.maxSeats === null
@@ -263,6 +276,15 @@ export function familyComparisonValues(
 					: i18n._({ ...MEMBERS_UP_TO, values: { count: whole(memberCap) } }),
 		gbHours: gbHoursPerSeat ? whole(gbHoursPerSeat) : null,
 		environments: family.environments ? whole(family.environments) : null,
+		largestMachine: largest
+			? i18n._({
+					...MACHINE_SPEC,
+					values: {
+						vcpuCount: whole(largest.vcpus),
+						memory: whole(largest.memoryGb),
+					},
+				})
+			: null,
 		pack:
 			gbHoursPerSeat && family.pack
 				? i18n._({
@@ -290,4 +312,29 @@ export function comparisonValue(
 	if (row.family) return values?.[row.family] ?? row.values[1];
 	if (!row.cloud) return row.values[1];
 	return values?.[row.cloud] ?? null;
+}
+
+/** The rows where `family` offers more than `current` (the free plan when null), with what it offers. */
+export function comparisonAdditions(
+	family: PlanFamily,
+	current: PlanFamily | null,
+	i18n: I18n,
+): { row: ComparisonRow; value: string | true }[] {
+	const text = (value: ComparisonValue | null) =>
+		typeof value === "object" && value !== null ? i18n._(value) : value;
+	const familyValues = familyComparisonValues(family, i18n);
+	const currentValues = current
+		? familyComparisonValues(current, i18n)
+		: undefined;
+	return COMPARISON_SECTIONS.flatMap((section) => section.rows).flatMap(
+		(row) => {
+			const value = text(comparisonValue(row, "paid", familyValues));
+			const now = text(
+				comparisonValue(row, current ? "paid" : "free", currentValues),
+			);
+			return value === null || value === false || value === now
+				? []
+				: [{ row, value }];
+		},
+	);
 }

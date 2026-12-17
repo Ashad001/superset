@@ -1,6 +1,6 @@
 export * from "./model-catalog";
 
-import type { CatalogEffort } from "./model-catalog";
+import type { CatalogEffort, CatalogVariant } from "./model-catalog";
 /**
  * Bundled per-agent model, effort, and launch-mode fallbacks for the
  * workspace-create pickers.
@@ -26,6 +26,7 @@ export interface AgentModelOption {
 	 * list has more than one kind of entry in it.
 	 */
 	group?: string;
+	variant?: CatalogVariant;
 }
 
 /**
@@ -106,6 +107,7 @@ export const SUPERSET_CHAT_MODELS: readonly SupersetChatModel[] = [
 		label: "Haiku 4.5",
 		provider: "Anthropic",
 	},
+	{ id: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "OpenAI" },
 	{ id: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra", provider: "OpenAI" },
 	{ id: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", provider: "OpenAI" },
 	{ id: "openai/gpt-6.1-sol", label: "GPT-6.1 Sol", provider: "OpenAI" },
@@ -161,7 +163,8 @@ export const AGENT_MODEL_SUPPORT: readonly AgentModelSupport[] = [
 		modelFlag: "--model",
 		models: [
 			// Availability is account-dependent; ids and order follow Codex's
-			// live catalog (`codex app-server` → `model/list`, codex 0.169.0).
+			// live catalog (`codex app-server` → `model/list`, codex 0.177.1).
+			{ id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
 			{ id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
 			{ id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
 			{ id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
@@ -193,6 +196,7 @@ export const AGENT_MODEL_SUPPORT: readonly AgentModelSupport[] = [
 			// against `agy models` (agy 1.4.10, 2026-10-29) except the Gemini 4
 			// models, whose family and level ids ship in the binary (Carbon and
 			// Hydrogen since agy 1.4.11) but need a plan that includes them.
+			{ id: "gemini-4-neon", label: "Gemini 4 Neon" },
 			{ id: "gemini-4-carbon", label: "Gemini 4 Carbon" },
 			{ id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
 			{ id: "gemini-4-argon", label: "Gemini 4 Argon" },
@@ -338,7 +342,7 @@ export const AGENT_MODEL_SUPPORT: readonly AgentModelSupport[] = [
 			// appear in that listing; `claude-fable-5-1` was checked against
 			// models.dev directly (2026-09-01), the gpt-6 family likewise
 			// (2026-09-23), `claude-fable-5-2` and the gpt-6.2 family likewise
-			// (2026-11-17).
+			// (2026-11-17), `gpt-6.3-astra` likewise (2026-12-12).
 			{ id: "anthropic/claude-opus-5-5", label: "Claude Opus 5.5" },
 			{ id: "anthropic/claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
 			{ id: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5" },
@@ -349,6 +353,7 @@ export const AGENT_MODEL_SUPPORT: readonly AgentModelSupport[] = [
 			{ id: "anthropic/claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
 			{ id: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5" },
 			{ id: "google/gemini-3.8-flash", label: "Gemini 3.8 Flash" },
+			{ id: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra" },
 			{ id: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra" },
 			{ id: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol" },
 			{ id: "openai/gpt-6-astra", label: "GPT-6 Astra" },
@@ -433,6 +438,8 @@ export interface AgentEffortOption extends AgentModelOption {
 	 * models, so the picker only offers it next to a model that has it.
 	 */
 	models?: readonly string[];
+	/** Only assume this level for a known model and a host that shares our bundled list. */
+	requiresKnownSupport?: boolean;
 }
 
 export interface AgentEffortSupport {
@@ -461,6 +468,8 @@ export interface AgentEffortSupport {
 	 * is unknown here and may reject the flag (agy's Claude models do).
 	 */
 	requiresModel?: boolean;
+	/** The runtime lists levels per model, and its list wins over `efforts`. */
+	reportsModelEfforts?: boolean;
 }
 
 export interface AgentModeOption extends AgentModelOption {
@@ -597,6 +606,7 @@ const CURSOR_EFFORT_VARIANTS: Readonly<
 };
 
 const AGY_EFFORT_MODELS = [
+	"gemini-4-neon",
 	"gemini-4-carbon",
 	"gemini-4-hydrogen",
 	"gemini-4-argon",
@@ -648,6 +658,7 @@ export const AGENT_EFFORT_SUPPORT: readonly AgentEffortSupport[] = [
 		presetId: "codex",
 		effortFlag: "-c",
 		effortValuePrefix: "model_reasoning_effort=",
+		reportsModelEfforts: true,
 		efforts: [
 			{ id: "low", label: "Low" },
 			{ id: "medium", label: "Medium" },
@@ -659,6 +670,7 @@ export const AGENT_EFFORT_SUPPORT: readonly AgentEffortSupport[] = [
 				id: "ultra",
 				label: "Ultra",
 				models: [
+					"gpt-6.3-astra",
 					"gpt-6.2-sol",
 					"gpt-6.2-astra",
 					"gpt-6.1-terra",
@@ -668,6 +680,12 @@ export const AGENT_EFFORT_SUPPORT: readonly AgentEffortSupport[] = [
 					"gpt-5.6-sol",
 					"gpt-5.6-terra",
 				],
+			},
+			{
+				id: "persistent",
+				label: "Persistent",
+				models: ["gpt-6.3-astra"],
+				requiresKnownSupport: true,
 			},
 		],
 	},
@@ -706,7 +724,11 @@ export const AGENT_EFFORT_SUPPORT: readonly AgentEffortSupport[] = [
 			{ id: "low", label: "Low", models: AGY_EFFORT_MODELS },
 			{ id: "medium", label: "Medium", models: AGY_EFFORT_MODELS },
 			{ id: "high", label: "High", models: AGY_EFFORT_MODELS },
-			{ id: "xhigh", label: "xHigh", models: ["gemini-4-hydrogen"] },
+			{
+				id: "xhigh",
+				label: "xHigh",
+				models: ["gemini-4-neon", "gemini-4-hydrogen"],
+			},
 		],
 	},
 	{
@@ -783,9 +805,8 @@ export function getAgentModeSupport(
 
 /**
  * Efforts the given preset offers for `model` — the full curated list minus
- * any option the selected model rejects. An unset model (or an id outside the
- * curated catalog, which `buildAgentModelArgs` drops so the launch runs the
- * agent's own default) keeps the full list. Presets whose effort is a sibling
+ * any option the selected model rejects. An unset or unknown model keeps
+ * levels that do not require a known model. Presets whose effort is a sibling
  * model id (`modelVariants`) offer only that model's ladder, and nothing when
  * the model is unset or has no ladder. `reported` (the levels the agent listed
  * for this model itself) replaces the bundled table when present.
@@ -809,9 +830,31 @@ export function getAgentEfforts(
 		if (!variants) return [];
 		return support.efforts.filter((effort) => effort.id in variants);
 	}
-	return support.efforts.filter(
-		(effort) => !effort.models || !selected || effort.models.includes(selected),
+	return support.efforts.filter((effort) =>
+		selected
+			? !effort.models || effort.models.includes(selected)
+			: !effort.requiresKnownSupport,
 	);
+}
+
+export function getAgentPickerEfforts({
+	presetId,
+	model,
+	reported,
+	remoteTerminal,
+}: {
+	presetId: string | null;
+	model?: string | null;
+	reported?: CatalogEffort[];
+	remoteTerminal: boolean;
+}): CatalogEffort[] {
+	if (reported?.length) return reported;
+	if (!presetId || (model && !isCuratedAgentModel(presetId, model))) return [];
+	const efforts = getAgentEfforts(presetId, model ?? undefined);
+	// Older terminal hosts validate against their own bundled levels.
+	return remoteTerminal
+		? efforts.filter((effort) => !effort.requiresKnownSupport)
+		: efforts;
 }
 
 /**

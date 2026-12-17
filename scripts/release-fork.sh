@@ -42,6 +42,8 @@ export SUPERSET_ENV_FILE=../../.env.fork
 export SUPERSET_API_URL=https://api.superset.sh
 export SUPERSET_WEB_URL=https://app.superset.sh
 export RELAY_URL=https://relay.superset.sh
+# Required by the desktop env schema; only read when a host-service Sentry DSN is set, which the fork has none of.
+export SAZABI_OTLP_URL_HOST_SERVICE="${SAZABI_OTLP_URL_HOST_SERVICE:-https://otlp.intake.sazabi.invalid}"
 # Stale artifacts from an earlier version otherwise get swept into the release
 # by the asset globs below.
 rm -rf apps/desktop/release

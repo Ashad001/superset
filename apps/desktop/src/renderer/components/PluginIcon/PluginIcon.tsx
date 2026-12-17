@@ -3,8 +3,9 @@ import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { IconType } from "react-icons";
 import { FaGithub } from "react-icons/fa";
-import { LuBookOpen, LuDrama, LuPuzzle } from "react-icons/lu";
+import { LuDrama, LuPuzzle } from "react-icons/lu";
 import {
+	SiCloudflare,
 	SiGooglechrome,
 	SiGoogledocs,
 	SiGooglesheets,
@@ -12,6 +13,7 @@ import {
 	SiNotion,
 	SiPlanetscale,
 	SiPosthog,
+	SiPrisma,
 	SiSentry,
 	SiSupabase,
 	SiVercel,
@@ -20,9 +22,13 @@ import {
 	getPresetIcon,
 	usePresetIcon,
 } from "renderer/assets/app-icons/preset-icons";
+import airtableIconUrl from "renderer/assets/icons/airtable-icon.png";
+import apifyIconUrl from "renderer/assets/icons/apify-icon.png";
+import axiomIconUrl from "renderer/assets/icons/axiom-icon.png";
 import circlebackIconUrl from "renderer/assets/icons/circleback-icon.png";
 import exaIconUrl from "renderer/assets/icons/exa-icon.svg";
 import figmaIconUrl from "renderer/assets/icons/figma-icon.svg";
+import gitlabIconUrl from "renderer/assets/icons/gitlab-icon.png";
 import gmailIconUrl from "renderer/assets/icons/gmail-icon.svg";
 import googleCalendarIconUrl from "renderer/assets/icons/google-calendar-icon.svg";
 import granolaIconUrl from "renderer/assets/icons/granola-icon.svg";
@@ -33,12 +39,14 @@ import stripeIconUrl from "renderer/assets/icons/stripe-icon.svg";
 import ynabIconUrl from "renderer/assets/icons/ynab-icon.png";
 import { AhrefsIcon } from "./components/AhrefsIcon";
 import { AutumnIcon } from "./components/AutumnIcon";
+import { Context7Icon } from "./components/Context7Icon";
 import { FirecrawlIcon } from "./components/FirecrawlIcon";
 import { InngestIcon } from "./components/InngestIcon";
 import { PeecIcon } from "./components/PeecIcon";
 import { ResendIcon } from "./components/ResendIcon";
 import { SazabiIcon } from "./components/SazabiIcon";
 import { SuperhumanIcon } from "./components/SuperhumanIcon";
+import { TraceRootIcon } from "./components/TraceRootIcon";
 import { WisprIcon } from "./components/WisprIcon";
 
 /**
@@ -53,7 +61,11 @@ function ownEntry<T>(map: Record<string, T>, key: string): T | undefined {
 }
 
 const IMAGE_ICONS: Record<string, string> = {
+	airtable: airtableIconUrl,
+	apify: apifyIconUrl,
+	axiom: axiomIconUrl,
 	figma: figmaIconUrl,
+	gitlab: gitlabIconUrl,
 	slack: slackIconUrl,
 	neon: neonIconUrl,
 	circleback: circlebackIconUrl,
@@ -69,6 +81,7 @@ const IMAGE_ICONS: Record<string, string> = {
 const PLUGIN_ICONS: Record<string, { icon: IconType; color?: string }> = {
 	ahrefs: { icon: AhrefsIcon, color: "#FF8D00" },
 	autumn: { icon: AutumnIcon },
+	cloudflare: { icon: SiCloudflare, color: "#F38020" },
 	firecrawl: { icon: FirecrawlIcon, color: "#FA5D19" },
 	github: { icon: FaGithub },
 	inngest: { icon: InngestIcon },
@@ -78,11 +91,13 @@ const PLUGIN_ICONS: Record<string, { icon: IconType; color?: string }> = {
 	sentry: { icon: SiSentry },
 	planetscale: { icon: SiPlanetscale },
 	posthog: { icon: SiPosthog },
+	prisma: { icon: SiPrisma },
 	resend: { icon: ResendIcon },
 	sazabi: { icon: SazabiIcon, color: "#FF0027" },
 	linear: { icon: SiLinear },
 	supabase: { icon: SiSupabase, color: "#3ECF8E" },
-	context7: { icon: LuBookOpen },
+	traceroot: { icon: TraceRootIcon },
+	context7: { icon: Context7Icon },
 	playwright: { icon: LuDrama, color: "#2EAD33" },
 	"chrome-devtools": { icon: SiGooglechrome, color: "#4285F4" },
 	"google-docs": { icon: SiGoogledocs, color: "#4285F4" },
@@ -170,6 +185,7 @@ export function PluginIcon({
 				/>
 			) : (
 				<Icon
+					aria-hidden
 					className="size-3/5 @max-[1.5rem]:size-5/6"
 					style={entry?.color ? { color: entry.color } : undefined}
 				/>

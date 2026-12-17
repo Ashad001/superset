@@ -60,6 +60,7 @@ describe("SUPERSET_CHAT_MODELS", () => {
 		expect(ids).toContain("anthropic/claude-opus-5");
 		expect(ids).toContain("anthropic/claude-fable-5-2");
 		expect(ids).toContain("anthropic/claude-fable-5-1");
+		expect(ids).toContain("openai/gpt-6.3-astra");
 		expect(ids).toContain("openai/gpt-6.2-astra");
 		expect(ids).toContain("openai/gpt-6.2-sol");
 		expect(ids).toContain("openai/gpt-6.1-sol");
@@ -228,6 +229,7 @@ describe("buildAgentModelArgs", () => {
 
 	it("offers every GPT-6 Codex model", () => {
 		for (const model of [
+			"gpt-6.3-astra",
 			"gpt-6.2-sol",
 			"gpt-6.2-astra",
 			"gpt-6.1-sol",
@@ -420,13 +422,26 @@ describe("buildAgentEffortArgs", () => {
 		).toEqual([]);
 	});
 
-	it("offers ultra on GPT-6.2 Astra and Sol", () => {
-		for (const model of ["gpt-6.2-astra", "gpt-6.2-sol"]) {
+	it("offers ultra on GPT-6.3 Astra and GPT-6.2 Astra and Sol", () => {
+		for (const model of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]) {
 			expect(buildAgentEffortArgs("codex", "ultra", model)).toEqual([
 				"-c",
 				"model_reasoning_effort=ultra",
 			]);
 		}
+	});
+
+	it("launches GPT-6.3 Astra with persistent effort but keeps GPT-6.2 Astra at ultra", () => {
+		expect(getAgentEfforts("codex", "gpt-6.3-astra").at(-1)).toMatchObject({
+			id: "persistent",
+			label: "Persistent",
+		});
+		expect(
+			buildAgentEffortArgs("codex", "persistent", "gpt-6.3-astra"),
+		).toEqual(["-c", "model_reasoning_effort=persistent"]);
+		expect(
+			buildAgentEffortArgs("codex", "persistent", "gpt-6.2-astra"),
+		).toEqual([]);
 	});
 
 	it("offers fable 5.2 and gpt-6.2 in opencode, and fable 5.2 in copilot", () => {
@@ -502,6 +517,11 @@ describe("getAgentEfforts", () => {
 	it("offers Gemini 4 Carbon and Hydrogen in agy, with xhigh only on Hydrogen", () => {
 		const agyModels = getAgentModelSupport("agy")?.models.map((m) => m.id);
 		expect(agyModels).toContain("gemini-4-carbon");
+		expect(agyModels).toContain("gemini-4-neon");
+		expect(buildAgentEffortArgs("agy", "xhigh", "gemini-4-neon")).toEqual([
+			"--effort",
+			"xhigh",
+		]);
 		expect(agyModels).toContain("gemini-4-hydrogen");
 		expect(getAgentEfforts("agy", "gemini-4-carbon").map((e) => e.id)).toEqual([
 			"low",
@@ -566,12 +586,12 @@ describe("getAgentEfforts", () => {
 		).toContain("ultra");
 	});
 
-	it("keeps the full list when the model is unset or uncurated", () => {
-		// Both launch on the agent's own default model.
-		expect(getAgentEfforts("codex").map((e) => e.id)).toContain("ultra");
-		expect(getAgentEfforts("codex", "gpt-9").map((e) => e.id)).toContain(
-			"ultra",
-		);
+	it("keeps ultra but does not assume persistent support on an unset or unknown model", () => {
+		for (const model of [undefined, "gpt-9"]) {
+			const levels = getAgentEfforts("codex", model).map(({ id }) => id);
+			expect(levels).toContain("ultra");
+			expect(levels).not.toContain("persistent");
+		}
 	});
 
 	it("returns [] for presets without effort support", () => {

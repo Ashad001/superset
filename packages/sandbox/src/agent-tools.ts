@@ -24,8 +24,10 @@ import { join } from "node:path";
 import {
 	SANDBOX_AGENT_TOOLS_DRIVE_PATTERN,
 	SANDBOX_ASSET_BASE_URL,
+	SANDBOX_KINDS,
 	SANDBOX_PATHS,
 	sandboxAgentToolsDrive,
+	sandboxTags,
 } from "@superset/shared/sandbox/contract";
 import {
 	DEFAULT_SANDBOX_REGION,
@@ -42,6 +44,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
 	{ name: "pdev", bin: "pdev/pdev" },
 	{ name: "opencode", bin: "opencode" },
 	{ name: "pi", bin: "pi/pi" },
+	{ name: "agy", bin: "antigravity" },
 ];
 
 export interface AgentTool {
@@ -537,6 +540,7 @@ export function vercelDriveHost(credentials: VercelCredentials): DriveHost {
 				...credentials,
 				name: builderName(region),
 				region,
+				tags: sandboxTags({ kind: SANDBOX_KINDS.internal }),
 				persistent: false,
 				timeout: 5 * 60_000,
 				mounts: { [SANDBOX_PATHS.agents]: drive.snapshot() },
@@ -550,8 +554,7 @@ export function vercelDriveHost(credentials: VercelCredentials): DriveHost {
 					)?.toString("utf8") ?? null
 				);
 			} finally {
-				await reader.stop();
-				await reader.delete();
+				await stopAndDelete(reader, name);
 			}
 		},
 		async write(name, region, script) {
@@ -562,6 +565,7 @@ export function vercelDriveHost(credentials: VercelCredentials): DriveHost {
 				...credentials,
 				name: builderName(region),
 				region,
+				tags: sandboxTags({ kind: SANDBOX_KINDS.internal }),
 				persistent: false,
 				timeout: 20 * 60_000,
 				mounts: { [SANDBOX_PATHS.agents]: drive },

@@ -398,13 +398,17 @@
 						"customers:read",
 						"customers:write",
 						"features:read",
+						"features:write",
 						"plans:read",
 						"plans:write",
 						"rewards:read",
 						"rewards:write",
 						"balances:read",
+						"balances:write",
 						"billing:read",
 						"billing:write",
+						"migrations:read",
+						"migrations:write",
 						"analytics:read"
 					],
 					"identity": {
@@ -801,12 +805,12 @@
 						"tool": "list_organizations",
 						"arguments": {},
 						"account": {
-							"id": "$[0].id",
-							"label": "$[0].name"
+							"id": "$.data[0].id",
+							"label": "$.data[0].name"
 						},
 						"user": {
-							"id": "$[0].id",
-							"label": "$[0].name"
+							"id": "$.data[0].id",
+							"label": "$.data[0].name"
 						}
 					},
 					"bind": {
@@ -1239,6 +1243,353 @@
 				}
 			]
 		},
+		"prisma_mcp": {
+			"displayName": "Prisma",
+			"icon": "prisma",
+			"category": "Data & APIs",
+			"scope": "user",
+			"methods": [
+				{
+					"type": "oauth2",
+					"label": "OAuth 2.0",
+					"client": "dynamic",
+					"authorization_url": "https://mcp.prisma.io/mcp",
+					"scopes": ["workspace:admin", "offline_access"],
+					"identity": {
+						"url": "https://api.prisma.io/v1/me",
+						"method": "GET",
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						},
+						"account": {
+							"id": "$.data.workspace.id",
+							"label": "$.data.workspace.name"
+						},
+						"user": {
+							"id": "$.data.user.id",
+							"label": "$.data.user.email"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				}
+			]
+		},
+		"axiom_mcp": {
+			"displayName": "Axiom",
+			"icon": "axiom",
+			"category": "Developer tools",
+			"scope": "user",
+			"methods": [
+				{
+					"type": "oauth2",
+					"label": "OAuth 2.0",
+					"client": "dynamic",
+					"authorization_url": "https://mcp.axiom.co/mcp",
+					"scopes": ["openid", "profile", "email", "offline_access"],
+					"identity": {
+						"url": "https://authorization.axiom.co/oauth2/userinfo",
+						"method": "GET",
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						},
+						"account": {
+							"id": "$.sub",
+							"label": "$.email"
+						},
+						"user": {
+							"id": "$.sub",
+							"label": "$.email"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				}
+			]
+		},
+		"gitlab_mcp": {
+			"displayName": "GitLab",
+			"icon": "gitlab",
+			"category": "Developer tools",
+			"scope": "user",
+			"methods": [
+				{
+					"type": "oauth2",
+					"label": "OAuth 2.0",
+					"client": "dynamic",
+					"authorization_url": "https://gitlab.com/api/v4/mcp",
+					"scopes": ["mcp"],
+					"identity": {
+						"mcp": "https://gitlab.com/api/v4/mcp",
+						"tool": "get_user",
+						"arguments": { "me": true },
+						"account": {
+							"id": "$.id",
+							"label": "$.username"
+						},
+						"user": {
+							"id": "$.id",
+							"label": "$.name"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				}
+			]
+		},
+		"apify_mcp": {
+			"displayName": "Apify",
+			"icon": "apify",
+			"category": "Data & APIs",
+			"scope": "user",
+			"methods": [
+				{
+					"type": "oauth2",
+					"label": "OAuth 2.0",
+					"client": "dynamic",
+					"authorization_url": "https://mcp.apify.com",
+					"scopes": ["openid", "profile", "email", "full_api_access"],
+					"identity": {
+						"url": "https://console-backend.apify.com/oauth/userinfo",
+						"method": "GET",
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						},
+						"account": {
+							"id": "$.sub",
+							"label": "$.email"
+						},
+						"user": {
+							"id": "$.sub",
+							"label": "$.email"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				},
+				{
+					"type": "api_key",
+					"label": "API token",
+					"credential_input": "api_key",
+					"inputs": [
+						{
+							"name": "api_key",
+							"label": "Apify API token",
+							"placeholder": "apify_api_…",
+							"description": "Apify Console → Settings → API & Integrations → Create new token",
+							"required": true,
+							"secret": true
+						}
+					],
+					"identity": {
+						"url": "https://api.apify.com/v2/users/me",
+						"method": "GET",
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						},
+						"account": {
+							"id": "$.data.id",
+							"label": "$.data.username"
+						},
+						"user": {
+							"id": "$.data.id",
+							"label": "$.data.username"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				}
+			]
+		},
+		"cloudflare_mcp": {
+			"displayName": "Cloudflare",
+			"icon": "cloudflare",
+			"category": "Developer tools",
+			"scope": "user",
+			"methods": [
+				{
+					"type": "oauth2",
+					"label": "OAuth 2.0",
+					"client": "dynamic",
+					"authorization_url": "https://mcp.cloudflare.com/mcp",
+					"scopes": ["user:read", "account:read", "offline_access"],
+					"identity": {
+						"mcp": "https://mcp.cloudflare.com/mcp",
+						"tool": "whoami",
+						"account": {
+							"id": "$.id",
+							"label": "$.email"
+						},
+						"user": {
+							"id": "$.id",
+							"label": "$.email"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				},
+				{
+					"type": "api_key",
+					"label": "API token",
+					"credential_input": "api_key",
+					"inputs": [
+						{
+							"name": "api_key",
+							"label": "Cloudflare API token",
+							"description": "Cloudflare → My Profile → API Tokens → Create Token. The agent can only do what the token's permissions allow. A user token must include User → User Details: Read and Account Resources: Read. An account token must include Account Resources: Read. Tokens with Client IP Address Filtering do not work.",
+							"required": true,
+							"secret": true
+						}
+					],
+					"identity": {
+						"mcp": "https://mcp.cloudflare.com/mcp",
+						"tool": "whoami",
+						"account": {
+							"id": "$.id",
+							"label": "$.name"
+						},
+						"user": {
+							"id": "$.id",
+							"label": "$.email"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				}
+			]
+		},
+		"airtable_mcp": {
+			"displayName": "Airtable",
+			"icon": "airtable",
+			"category": "Productivity",
+			"scope": "user",
+			"methods": [
+				{
+					"type": "oauth2",
+					"label": "OAuth 2.0",
+					"client": "dynamic",
+					"authorization_url": "https://mcp.airtable.com/mcp",
+					"scopes": [
+						"data.records:read",
+						"data.records:write",
+						"schema.bases:read",
+						"schema.bases:write",
+						"data.recordComments:read",
+						"data.recordComments:write",
+						"workspacesAndBases:read"
+					],
+					"identity": {
+						"url": "https://api.airtable.com/v0/meta/whoami",
+						"method": "GET",
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						},
+						"account": {
+							"id": "$.id"
+						},
+						"user": {
+							"id": "$.id"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				}
+			]
+		},
+		"traceroot_mcp": {
+			"displayName": "traceroot",
+			"icon": "traceroot",
+			"category": "Developer tools",
+			"scope": "user",
+			"methods": [
+				{
+					"type": "oauth2",
+					"label": "OAuth 2.0",
+					"client": "dynamic",
+					"authorization_url": "https://mcp.traceroot.ai/mcp",
+					"scopes": ["mcp:read", "offline_access"],
+					"identity": {
+						"url": "https://app.traceroot.ai/api/v1/public/whoami/check",
+						"method": "GET",
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						},
+						"account": {
+							"id": "$.project_id",
+							"label": "$.project_name"
+						},
+						"user": {
+							"id": "$.identity.user_id",
+							"label": "$.identity.email"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				},
+				{
+					"type": "api_key",
+					"label": "API key",
+					"credential_input": "api_key",
+					"inputs": [
+						{
+							"name": "api_key",
+							"label": "traceroot API key",
+							"placeholder": "tr-…",
+							"description": "traceroot → Settings → API keys → Create new API key, inside the project the agent should read. Each key covers one project.",
+							"required": true,
+							"secret": true
+						}
+					],
+					"identity": {
+						"url": "https://app.traceroot.ai/api/v1/public/whoami/check",
+						"method": "GET",
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						},
+						"account": {
+							"id": "$.project_id",
+							"label": "$.project_name"
+						},
+						"user": {
+							"id": "$.project_id",
+							"label": "$.identity.api_key_name"
+						}
+					},
+					"bind": {
+						"headers": {
+							"Authorization": "Bearer ${config.access_token}"
+						}
+					}
+				}
+			]
+		},
 		"wispr_mcp": {
 			"displayName": "Wispr Flow",
 			"icon": "wispr",
@@ -1284,7 +1635,7 @@
 					"type": "oauth2",
 					"label": "Paradev account",
 					"client": "dynamic",
-					"authorization_url": "https://admin.paradev.com/api/mcp/cloud",
+					"authorization_url": "https://admin.paradev.com/api/mcp",
 					"scopes": ["openid", "email", "profile", "offline_access"],
 					"identity": {
 						"url": "https://api.superset.sh/api/auth/oauth2/userinfo",

@@ -261,6 +261,8 @@ export interface PlanFamily {
 	pack: GbHourPack | null;
 	environments: number | null;
 	maxSeats: number | null;
+	/** Absent in a catalog cached before plans carried machine sizes. */
+	largestMachineSize?: MachineSize;
 }
 
 /** A one-off purchase of cloud GB-minutes that never expires. */
@@ -379,6 +381,15 @@ function gbMinutesPerSeat(
 	);
 }
 
+function largestMachineSize(plan: AutumnCatalogPlan): MachineSize | undefined {
+	const gated = (
+		Object.entries(MACHINE_SIZE_FEATURE_IDS) as [MachineSize, string][]
+	).flatMap(([size, featureId]) =>
+		plan.items.some((item) => item.featureId === featureId) ? [size] : [],
+	);
+	return offeredMachineSizes(gated).at(-1);
+}
+
 function environmentLimit(plan: AutumnCatalogPlan): number | null {
 	return positiveNumber(
 		plan.items.find((item) => item.featureId === "environments")?.included,
@@ -481,7 +492,6 @@ export function gbHourRatesOf(
 }
 
 export const GB_HOUR_PURCHASE = { min: 100, max: 30_000 };
-export const AUTO_TOPUP_MONTHLY_LIMIT = 10;
 
 /** The limit's next step: buy more GB-hours when the organization's plan sells a pack, else upgrade. */
 export function offersGbHourPack(
@@ -501,6 +511,44 @@ export function gbHourPurchase(pack: GbHourPack, gbHours: number): GbHourPack {
 		gbMinutes: units * pack.gbMinutes,
 		price: units * pack.price,
 	};
+}
+
+/** The amounts the Buy credits dialog offers, in GB-hours. */
+export const GB_HOUR_PURCHASE_PRESETS = [500, 1000, 2500, 5000];
+
+/** Auto top-up threshold in GB-hours; 0 would never fire. */
+export const AUTO_TOPUP_THRESHOLD = { min: 1, max: 100_000 };
+
+/** What the Auto top-up dialog offers before one is saved, in GB-hours. */
+export const AUTO_TOPUP_DEFAULT = { thresholdGbHours: 100, gbHours: 1000 };
+
+/** Absorbs the float error of a division that should be whole. */
+export const WHOLE_EPSILON = 1e-9;
+
+/** The whole pack units a dollar amount buys, never more than the amount; null outside `GB_HOUR_PURCHASE`. */
+export function gbHourPurchaseForUsd(
+	pack: GbHourPack,
+	usd: number,
+): GbHourPack | null {
+	const units = Math.floor(usd / pack.price + WHOLE_EPSILON);
+	const gbMinutes = units * pack.gbMinutes;
+	if (units < 1) return null;
+	if (gbMinutes < GB_HOUR_PURCHASE.min * 60) return null;
+	if (gbMinutes > GB_HOUR_PURCHASE.max * 60) return null;
+	return { gbMinutes, price: units * pack.price };
+}
+
+/** The threshold a dollar amount sets: whole pack units, never more than the amount; null outside `AUTO_TOPUP_THRESHOLD`. */
+export function autoTopupThresholdForUsd(
+	pack: GbHourPack,
+	usd: number,
+): GbHourPack | null {
+	const units = Math.floor(usd / pack.price + WHOLE_EPSILON);
+	const gbMinutes = units * pack.gbMinutes;
+	if (units < 1) return null;
+	if (gbMinutes < AUTO_TOPUP_THRESHOLD.min * 60) return null;
+	if (gbMinutes > AUTO_TOPUP_THRESHOLD.max * 60) return null;
+	return { gbMinutes, price: units * pack.price };
 }
 
 /** The allowance fields a billing value can fail to give; the router's output lists them. */
@@ -577,6 +625,7 @@ export function planCatalogFromAutumn(
 		family.overagePerGbHour ??= overagePerGbHour(plan);
 		family.pack ??= gbHourPack(plan);
 		family.environments ??= environmentLimit(plan);
+		family.largestMachineSize ??= largestMachineSize(plan);
 		family.maxSeats ??= seatLimitFrom(plan.metadata);
 		families.set(key, family);
 	}
@@ -654,16 +703,33 @@ export function seatPricePerMonth(family: PlanFamily, yearly: boolean): number {
 export function familyForPlan(
 	catalog: PlanFamily[],
 	autumnPlanId: string | null | undefined,
-): { family: PlanFamily; interval: PlanInterval } | null {
+): { family: PlanFamily; interval: PlanInterval; plan: CatalogPlan } | null {
 	for (const family of catalog) {
-		if (family.monthly?.id === autumnPlanId) {
-			return { family, interval: "month" };
-		}
-		if (family.yearly?.id === autumnPlanId) return { family, interval: "year" };
-		const legacy = family.legacy.find((plan) => plan.id === autumnPlanId);
-		if (legacy) return { family, interval: legacy.interval };
+		const plan = [family.monthly, family.yearly, ...family.legacy].find(
+			(candidate) => candidate?.id === autumnPlanId,
+		);
+		if (plan) return { family, interval: plan.interval, plan };
 	}
 	return null;
+}
+
+/** The next family up that sells GB-hour packs, at the interval the subscription bills, yearly with none. */
+export function upgradeOffer(
+	catalog: PlanFamily[],
+	current: PlanFamily | null,
+	subscription: Parameters<typeof subscriptionIsYearly>[0] | null | undefined,
+): { family: PlanFamily; plan: CatalogPlan } | null {
+	const family = catalog.find(
+		(candidate) =>
+			candidate.pack && candidate.displayOrder > (current?.displayOrder ?? -1),
+	);
+	const plan =
+		family &&
+		planForInterval(
+			family,
+			(subscription && subscriptionIsYearly(subscription)) ?? true,
+		);
+	return family && plan ? { family, plan } : null;
 }
 
 export function maxYearlyDiscount(catalog: PlanFamily[]): number {
@@ -696,13 +762,19 @@ export const MACHINE_SIZES = Object.keys(MACHINE_SIZE_VCPUS) as [
 	...MachineSize[],
 ];
 export const machineSizeSchema = z.enum(MACHINE_SIZES);
+export const MACHINE_SIZE_FEATURE_IDS = {
+	xlarge: "machine_size_xlarge",
+	"2xlarge": "machine_size_2xlarge",
+} as const;
 /** Every organization can run these; the rest need an Autumn feature each. */
 export const OPEN_MACHINE_SIZES: readonly MachineSize[] = [
 	"small",
 	"medium",
 	"large",
 ];
-export const DEFAULT_MACHINE_SIZE: MachineSize = "medium";
+export const DEFAULT_MACHINE_SIZE: MachineSize = "large";
+/** Plan hours are quoted on this size. */
+export const ADVERTISED_MACHINE_SIZE: MachineSize = "medium";
 /** The size of a workspace with no stored size: it was made before sizes existed. */
 export const LEGACY_MACHINE_SIZE: MachineSize = "large";
 

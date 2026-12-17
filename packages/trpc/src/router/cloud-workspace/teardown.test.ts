@@ -8,7 +8,9 @@ import { anyOf, namedDrives, teardownBox } from "./teardown";
 
 let calls: string[] = [];
 let production = true;
+let driveAttached = false;
 let named: string[] = [];
+let movedAt: number | undefined;
 /** Goldens environment_builds keeps, by whether their environment is archived. */
 let kept: Array<{ name: string; environmentArchived: boolean }> = [];
 let templates: Array<{
@@ -32,7 +34,7 @@ stub(db, {
 									return templates
 										.filter(
 											(row) =>
-												!(row.failed && sql.includes('"status" <> $')) &&
+												!(row.failed && sql.includes('"status" = $')) &&
 												!(
 													row.deleted &&
 													sql.includes('"template_deleted_at" is null')
@@ -66,8 +68,10 @@ stub(sandbox, {
 		calls.push(`delete:${name}`);
 		return true;
 	},
+	sandboxMovedAt: async () => movedAt,
 	waitForDriveDetached: async (name: string) => {
 		calls.push(`detached:${name}`);
+		return !driveAttached;
 	},
 	deleteDrive: async (name: string) => {
 		calls.push(`delete:${name}`);
@@ -77,12 +81,13 @@ stub(sandbox, {
 
 beforeEach(() => {
 	calls = [];
+	movedAt = undefined;
 	named = [];
 	kept = [];
 	templates = [];
 });
 
-test("namedDrives: a template drive is named only by a build that did not fail, is not deleted, in a live environment", async () => {
+test("namedDrives: a template drive is named only by a build that succeeded, has not deleted it, in a live environment", async () => {
 	templates = [
 		{ name: "tpl-live" },
 		{ name: "tpl-failed", failed: true },
@@ -107,6 +112,24 @@ describe("teardownBox", () => {
 			"detached:drive-ws-old",
 			"delete:drive-ws-old",
 		]);
+	});
+
+	test("reports a drive its box still holds as not deleted", async () => {
+		driveAttached = true;
+		try {
+			expect(await teardownBox("ws-old", "drive-ws-old")).toBe(false);
+		} finally {
+			driveAttached = false;
+		}
+		expect(calls).toEqual(["delete:ws-old", "detached:drive-ws-old"]);
+	});
+
+	test("keeps a box a move tagged after the listing, until the rollback window ends", async () => {
+		movedAt = Date.now() - 1000;
+		expect(await teardownBox("ws-saved")).toBe(false);
+		movedAt = Date.now() - 15 * 24 * 60 * 60 * 1000;
+		expect(await teardownBox("ws-saved")).toBe(true);
+		expect(calls).toEqual(["delete:ws-saved"]);
 	});
 
 	test("keeps a box a row names", async () => {

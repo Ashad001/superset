@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as Sentry from "@sentry/core";
 import type { SelectEnvironmentBuild } from "@superset/db/schema";
+import { BUILD_ERRORS } from "@superset/shared/sandbox/build-errors";
 import { APIError, Drive, Sandbox } from "@vercel/sandbox";
 import * as workflow from "workflow";
 import { FatalError } from "workflow";
@@ -10,6 +12,7 @@ import { TIMED_OUT_EXIT_CODE } from "../build-command";
 import * as credentials from "../credentials";
 import * as repoHooks from "../repo-hooks";
 import * as repositories from "../repositories";
+import { TEMPLATE_LAYOUT_SCRIPT } from "../template-drive";
 import * as vercel from "../vercel";
 import * as steps from "./build-steps";
 import { templateBoxName } from "./environment-build";
@@ -38,15 +41,15 @@ function makeBuild(
 		primaryRepositoryId: "repo",
 		commitSha: null,
 		goldenRef: null,
+		providerSandboxId: null,
+		providerSessionIds: [],
+		workflowRunId: null,
 		error: null,
 		startedAt: new Date(0),
 		finishedAt: null,
 		goldenDeletedAt: null,
 		templateDrive: null,
 		templateDeletedAt: null,
-		imageDigest: null,
-		goldenSnapshotId: null,
-		bundleSha: null,
 		...overrides,
 	};
 }
@@ -62,6 +65,7 @@ function makeEnvironment(sourceKind: "fork" | "image"): Environment {
 		sourceKind,
 		sourceRef: sourceKind === "fork" ? "env-old" : "superset-image",
 		region: "iad1",
+		version: 1,
 	} as unknown as Environment;
 }
 
@@ -96,7 +100,7 @@ let boxesCreated: number;
 let boxes: Set<string>;
 let commands: Map<string, Command>;
 let stoppedAt: Map<string, number>;
-let templateInstallMs: number | null;
+let templateInstall: Partial<typeof install> | null;
 let activatedAt: number | null;
 let install: { durationMs: number; exitCode: number; output: string };
 let failNext: Partial<Record<string, number>>;
@@ -110,8 +114,8 @@ let goldens: Array<{
 let deleteFails: Set<string>;
 let deleteRefused: boolean;
 let goldensDeleted: string[];
-let overlayRoot: boolean;
 let drivesDeleted: string[];
+let driveStaysAttached: boolean;
 
 function failOnce(name: string): void {
 	const left = failNext[name] ?? 0;
@@ -122,6 +126,9 @@ function failOnce(name: string): void {
 }
 
 const notFound = () => new APIError(new Response(null, { status: 404 }));
+const madeBox = (name: string) => ({
+	currentSession: () => ({ sessionId: `sess-${name}` }),
+});
 
 stub(Sandbox, {
 	get: async ({ name }: { name: string }) => {
@@ -133,16 +140,33 @@ stub(Sandbox, {
 		boxesCreated++;
 		calls.push("create");
 		failOnce("fork");
+		return madeBox(name);
 	},
 	create: async ({ name }: { name: string }) => {
 		failOnce("createImage");
 		boxes.add(name);
 		boxesCreated++;
 		calls.push(`create:image:${name}`);
+		return madeBox(name);
 	},
 });
 
-stub(Drive, { getOrCreate: async () => ({}) });
+let currentTpl: string | null = null;
+const drives: string[] = [];
+stub(Drive, {
+	getOrCreate: async ({ name }: { name: string }) => {
+		drives.push(`empty:${name}`);
+		return {};
+	},
+	get: async ({ name }: { name: string }) => {
+		if (name !== currentTpl) throw notFound();
+		return {
+			fork: async ({ name: into }: { name: string }) => {
+				drives.push(`fork:${name}->${into}`);
+			},
+		};
+	},
+});
 
 stub(vercel, {
 	startBuildCommand: async ({
@@ -161,8 +185,8 @@ stub(vercel, {
 		const spec =
 			key === "checkout"
 				? { durationMs: CHECKOUT_MS, exitCode: 0, output: COMMIT }
-				: inOverlay && templateInstallMs !== null
-					? { ...install, durationMs: templateInstallMs }
+				: inOverlay && templateInstall
+					? { ...install, ...templateInstall }
 					: install;
 		const timedOut = spec.durationMs > timeoutSeconds * 1000;
 		commands.set(`${name}:${key}`, {
@@ -180,19 +204,24 @@ stub(vercel, {
 		return { exitCode: done ? command.exitCode : null, tail: command.output };
 	},
 	buildBoxRootDiskAgents: async () => rootDiskAgents,
-	enterTemplateLayout: async () => {
-		calls.push("layout");
-		if (layoutHangs) await new Promise(() => {});
-	},
-	sealTemplate: async () => {
+	runAsRoot: async (name: string, script: string) => {
+		if (script === TEMPLATE_LAYOUT_SCRIPT) {
+			calls.push("layout");
+			if (layoutHangs) await new Promise(() => {});
+			return;
+		}
 		calls.push("seal");
-		failOnce("seal");
+		if ((failNext.seal ?? 0) > 0) {
+			failNext.seal = (failNext.seal ?? 0) - 1;
+			throw new Error(`${name} exited 1: seal-stderr`);
+		}
 	},
 	waitForDriveDetached: async () => {
 		const stopped = stoppedAt.get(`${BOX}-tpl`);
 		if (stopped !== undefined && now - stopped < STOP_MS) {
-			throw new vercel.DriveStillAttachedError("drive", `${BOX}-tpl`);
+			await workflow.sleep(stopped + STOP_MS - now);
 		}
+		return !driveStaysAttached;
 	},
 	deleteDrive: async (name: string) => {
 		drivesDeleted.push(name);
@@ -203,33 +232,52 @@ stub(vercel, {
 		calls.push("stop");
 		if (!stoppedAt.has(name)) stoppedAt.set(name, now);
 	},
+	buildBoxStopped: async (name: string) =>
+		now - (stoppedAt.get(name) ?? now) >= STOP_MS && stoppedAt.has(name),
 	buildBoxSnapshotTaken: async (name: string) =>
 		now - (stoppedAt.get(name) ?? now) >= STOP_MS && stoppedAt.has(name),
-	deleteSandbox: async (name: string) => {
+	deleteSandbox: async (
+		name: string,
+		options?: { beforeDelete?: (sessionId: string) => Promise<unknown> },
+	) => {
 		if (deleteFails.has(name)) throw new Error(`could not delete ${name}`);
 		if (deleteRefused) return false;
 		if (!boxes.has(name)) return true;
+		await options?.beforeDelete?.(`sess-${name}`).catch(() => {});
 		calls.push(`delete:${name}`);
 		return boxes.delete(name);
 	},
 });
 
 stub(store, {
+	newWorkspaceTemplate: async () => currentTpl,
 	loadBuild: async () => ({ build, environment }),
+	recordBuildSandbox: async (_id: string, providerSandboxId: string) => {
+		build = { ...build, providerSandboxId };
+	},
+	recordBuildSession: async (_id: string, sessionId: string) => {
+		failOnce("recordSession");
+		if (!build.providerSessionIds.includes(sessionId)) {
+			build = {
+				...build,
+				providerSessionIds: [...build.providerSessionIds, sessionId],
+			};
+		}
+	},
 	recordBuildCommit: async (_id: string, commitSha: string) => {
 		build = { ...build, commitSha };
 	},
 	failBuild: async (_id: string, error: string) => {
-		if (build.status === "running") {
-			build = { ...build, status: "failed", error };
-		}
+		if (build.status !== "running") return false;
+		build = { ...build, status: "failed", error };
+		return true;
 	},
 	succeedBuild: async ({
 		goldenRef,
-		templateSealed,
+		templateDrive,
 	}: {
 		goldenRef: string;
-		templateSealed: boolean;
+		templateDrive: string | null;
 	}) => {
 		if (!swapAllowed) return false;
 		calls.push("activate");
@@ -238,7 +286,7 @@ stub(store, {
 			...build,
 			status: "succeeded",
 			goldenRef,
-			...(templateSealed ? {} : { templateDeletedAt: new Date(now) }),
+			templateDrive,
 		};
 		failOnce("activate");
 		return true;
@@ -247,11 +295,7 @@ stub(store, {
 	markGoldenDeleted: async (id: string) => {
 		goldensDeleted.push(id);
 	},
-	claimBuildTemplate: async (_id: string, templateDrive: string) => {
-		build = { ...build, templateDrive };
-	},
 	markTemplateDeleted: async () => {
-		failOnce("markTemplateDeleted");
 		build = { ...build, templateDeletedAt: new Date(now) };
 	},
 	markBuildFresh: async () => {
@@ -275,7 +319,7 @@ stub(repositories, {
 stub(repoHooks, {
 	environmentHooks: async () => ({ install: { commands: ["bun install"] } }),
 });
-stub(featureFlags, { organizationFlagEnabled: async () => overlayRoot });
+stub(featureFlags, { organizationFlagEnabled: async () => false });
 stub(resolveEnvironmentModule, { resolveEnvironment: async () => null });
 stub(credentials, {
 	deriveSandboxCredentials: async () => ({
@@ -284,6 +328,18 @@ stub(credentials, {
 		files: [],
 	}),
 });
+
+let logged: Array<[string, Record<string, unknown>]>;
+stub(
+	Sentry.logger,
+	Object.fromEntries(
+		(["info", "warn", "error"] as const).map((level) => [
+			level,
+			(event: string, attributes: Record<string, unknown>) =>
+				logged.push([event, attributes]),
+		]),
+	),
+);
 
 stub(workflow, {
 	// Sleeps end in time order, each once nothing else can run.
@@ -309,7 +365,12 @@ stub(
 					try {
 						return await step(...args);
 					} catch (error) {
-						if (FatalError.is(error) || attempt === MAX_ATTEMPTS) throw error;
+						if (FatalError.is(error)) throw error;
+						if (attempt === MAX_ATTEMPTS) {
+							throw new FatalError(
+								`Step failed after ${MAX_ATTEMPTS} retries: ${(error as Error).message}`,
+							);
+						}
 					}
 				}
 			},
@@ -331,7 +392,7 @@ beforeEach(() => {
 	boxes = new Set();
 	commands = new Map();
 	stoppedAt = new Map();
-	templateInstallMs = null;
+	templateInstall = null;
 	activatedAt = null;
 	install = { durationMs: 60_000, exitCode: 0, output: "installed" };
 	failNext = {};
@@ -341,8 +402,11 @@ beforeEach(() => {
 	deleteFails = new Set();
 	deleteRefused = false;
 	goldensDeleted = [];
-	overlayRoot = false;
+	currentTpl = null;
+	drives.length = 0;
 	drivesDeleted = [];
+	driveStaysAttached = false;
+	logged = [];
 });
 
 afterEach(() => {
@@ -373,12 +437,24 @@ describe("environmentBuildWorkflow", () => {
 		expect(now - started).toBeGreaterThan(8 * 60_000);
 	});
 
-	test("an [install] that fails keeps the golden and deletes the box", async () => {
+	test("an [install] that fails keeps the golden, deletes the box and touches no template box", async () => {
 		install = { durationMs: 5_000, exitCode: 2, output: "boom" };
+		deleteFails.add(`${BOX}-tpl`);
 		expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
 		expect(build.error).toBe("[install] exited with 2:\nboom");
 		expect(calls).not.toContain("stop");
 		expect(calls.at(-1)).toBe(`delete:${BOX}`);
+		expect(logged.filter(([event]) => event === "build.failed")).toEqual([
+			[
+				"build.failed",
+				expect.objectContaining({
+					"log.source": "control",
+					"environment_build.id": BUILD_ID,
+					"build.reason": "[install] failed",
+				}),
+			],
+		]);
+		expect(JSON.stringify(logged)).not.toContain("boom");
 	});
 
 	test("a lost answer is retried without a second box or a second swap", async () => {
@@ -399,7 +475,18 @@ describe("environmentBuildWorkflow", () => {
 	test("a step that keeps failing ends in one cleanup", async () => {
 		failNext = { read: MAX_ATTEMPTS };
 		expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
-		expect(build.error).toBe("The build stopped unexpectedly");
+		expect(build.error).toBe(
+			`Step failed after ${MAX_ATTEMPTS} retries: read lost its answer`,
+		);
+		expect(logged.filter(([event]) => event === "build.failed")).toEqual([
+			[
+				"build.failed",
+				expect.objectContaining({
+					"build.reason": "The build stopped unexpectedly",
+				}),
+			],
+		]);
+		expect(JSON.stringify(logged)).not.toContain("lost its answer");
 		expect(boxes.size).toBe(0);
 		expect(calls.filter((call) => call.startsWith("delete"))).toHaveLength(1);
 	});
@@ -456,6 +543,7 @@ describe("environmentBuildWorkflow", () => {
 			status: "succeeded",
 			kind: "fresh",
 			goldenRef: `${BOX}-fresh`,
+			providerSandboxId: `${BOX}-fresh`,
 		});
 	});
 
@@ -465,15 +553,15 @@ describe("environmentBuildWorkflow", () => {
 		expect(build.kind).toBe("incremental");
 	});
 
-	describe("under the overlay flag", () => {
+	describe("a version-2 environment", () => {
 		const TEMPLATE = "tpl-00000000-00000000-sfo1";
 		beforeEach(() => {
-			overlayRoot = true;
-			environment = { ...environment, region: "sfo1" };
+			environment = { ...environment, region: "sfo1", version: 2 };
+			currentTpl = "tpl-saved000-00000000-sfo1";
 		});
 
 		test("writes a template drive from the image beside the golden, and activates only once the template's builder let go of the drive", async () => {
-			templateInstallMs = install.durationMs + 120_000;
+			templateInstall = { durationMs: install.durationMs + 120_000 };
 			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
 			const template = [
 				`create:image:${BOX}-tpl`,
@@ -494,58 +582,142 @@ describe("environmentBuildWorkflow", () => {
 			expect(build).toMatchObject({
 				status: "succeeded",
 				templateDrive: TEMPLATE,
-				templateDeletedAt: null,
 				goldenRef: BOX,
 			});
+		});
+
+		test("an incremental build's template forks the current golden's, so what was saved stays; a fresh build starts it empty", async () => {
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
+			expect(drives).toEqual([`fork:${currentTpl}->${TEMPLATE}`]);
+			drives.length = 0;
+			boxes.clear();
+			build = makeBuild({ kind: "fresh" });
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
+			expect(drives).toEqual([`empty:${TEMPLATE}`]);
+		});
+
+		test("a failed build keeps the session of every box it made, the fork it threw away too; a lost record fails nothing", async () => {
+			rootDiskAgents = "/opt/codex";
+			install = { durationMs: 5_000, exitCode: 2, output: "boom" };
+			failNext = { recordSession: 1 };
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
+			expect(build.error).toBe("[install] exited with 2:\nboom");
+			expect(boxes.size).toBe(0);
+			expect([...build.providerSessionIds].sort()).toEqual([
+				`sess-${BOX}`,
+				`sess-${BOX}-fresh`,
+				`sess-${BOX}-tpl`,
+			]);
+		});
+
+		test("an incremental build on a golden with no template fails before it makes a box, rather than activating a golden without one", async () => {
+			currentTpl = null;
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
+			expect(build).toMatchObject({
+				status: "failed",
+				error: BUILD_ERRORS.noTemplateToBuildOn,
+				templateDrive: null,
+			});
+			expect(calls).not.toContain("create");
+			expect(calls).not.toContain("activate");
+			expect(drives).toEqual([]);
+			expect(logged.map(([event]) => event)).toContain(
+				"build.template_skipped",
+			);
 		});
 
 		test("a template and a golden that each take most of the build limit both finish", async () => {
 			install = { ...install, durationMs: BUILD_LIMIT_MS * 0.6 };
 			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
-			expect(build).toMatchObject({ templateDeletedAt: null, goldenRef: BOX });
+			expect(build).toMatchObject({ templateDrive: TEMPLATE, goldenRef: BOX });
 		});
 
-		test("a template builder that cannot be made, or a seal that keeps failing, drops only the template; the golden still refreshes", async () => {
+		test("a template builder that cannot be made, or a seal that keeps failing, fails the build: the template and the new golden go, the current one stays", async () => {
 			for (const step of ["createImage", "seal"]) {
 				build = makeBuild();
 				boxes = new Set();
+				calls = [];
 				drivesDeleted = [];
 				failNext = { [step]: MAX_ATTEMPTS };
-				expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
+				logged = [];
+				expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
+				expect(
+					logged.filter(([event]) => event === "build.template_dropped"),
+				).toEqual([
+					[
+						"build.template_dropped",
+						expect.objectContaining({
+							"build.reason": "The build stopped unexpectedly",
+						}),
+					],
+				]);
+				expect(JSON.stringify(logged)).not.toContain("seal-stderr");
 				expect(boxes.has(`${BOX}-tpl`)).toBe(false);
-				expect(drivesDeleted).toEqual([TEMPLATE]);
-				expect(build.templateDeletedAt).not.toBeNull();
-				expect(build.goldenRef).toBe(BOX);
+				expect(boxes.has(BOX)).toBe(false);
+				expect(drivesDeleted).toContain(TEMPLATE);
+				expect(calls).not.toContain("activate");
+				expect(build).toMatchObject({
+					status: "failed",
+					error: BUILD_ERRORS.templateFailed,
+					templateDrive: null,
+				});
 			}
 		});
 
-		test("a template whose drop cannot mark it deleted is marked by the activation, so it never becomes current", async () => {
-			failNext = { seal: MAX_ATTEMPTS, markTemplateDeleted: 2 * MAX_ATTEMPTS };
-			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
-			expect(build.goldenRef).toBe(BOX);
-			expect(build.templateDeletedAt).not.toBeNull();
+		test("a template whose [install] fails keeps its output on the failed build, and out of the log", async () => {
+			templateInstall = { exitCode: 1, output: "tpl-boom" };
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
+			expect(calls).not.toContain("activate");
+			expect(build.error).toBe(
+				`${BUILD_ERRORS.templateFailed}:\n[install] exited with 1:\ntpl-boom`,
+			);
+			expect(
+				logged.filter(([event]) => event === "build.template_dropped"),
+			).toEqual([
+				[
+					"build.template_dropped",
+					expect.objectContaining({ "build.reason": "[install] failed" }),
+				],
+			]);
+			expect(logged.filter(([event]) => event === "build.failed")).toEqual([
+				[
+					"build.failed",
+					expect.objectContaining({
+						"build.reason": BUILD_ERRORS.templateFailed,
+					}),
+				],
+			]);
+			expect(JSON.stringify(logged)).not.toContain("tpl-boom");
 		});
 
-		test("a hung template whose drop fails still lets the golden activate", async () => {
+		test("a template whose drive is still attached after its builder stopped fails the build", async () => {
+			driveStaysAttached = true;
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
+			expect(boxes.has(`${BOX}-tpl`)).toBe(false);
+			expect(calls).not.toContain("activate");
+			expect(build.error).toBe(BUILD_ERRORS.templateFailed);
+		});
+
+		test("a template that hangs fails the build at the build limit, even when its drop fails", async () => {
 			layoutHangs = true;
 			deleteFails.add(`${BOX}-tpl`);
-			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
-			expect(build.goldenRef).toBe(BOX);
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("failed");
+			expect(activatedAt).toBeNull();
+			expect(build.error).toBe(BUILD_ERRORS.timeLimit);
 		});
 
-		test("a template that hangs is dropped at the build limit and the golden still activates", async () => {
-			layoutHangs = true;
-			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
-			expect(build.templateDeletedAt).not.toBeNull();
-			expect(build.goldenRef).toBe(BOX);
-			expect(activatedAt).toBeLessThanOrEqual(1_000_000 + BUILD_LIMIT_MS);
-		});
-
-		test("outside the overlay region no template is made", async () => {
-			environment = { ...environment, region: "iad1" };
+		test("a version-1 environment makes no template", async () => {
+			environment = { ...environment, version: 1 };
 			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
 			expect(calls).not.toContain("layout");
 			expect(build.templateDrive).toBeNull();
+		});
+
+		test("outside sfo1 the template is made in the environment's own region", async () => {
+			environment = { ...environment, region: "iad1" };
+			expect(await environmentBuildWorkflow(BUILD_ID)).toBe("succeeded");
+			expect(calls).toContain("layout");
+			expect(build.templateDrive).toMatch(/^tpl-[0-9a-f]{8}-[0-9a-f]{8}-iad1$/);
 		});
 	});
 

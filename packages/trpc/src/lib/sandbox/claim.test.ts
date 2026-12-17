@@ -3,6 +3,7 @@ import { stub } from "../../../test/stub";
 import * as currentBundle from "../../router/environment/current-bundle";
 import * as resolve from "../../router/environment/resolve-environment";
 import * as plan from "../billing/plan";
+import * as featureFlags from "../feature-flags";
 import * as access from "./access";
 import { buildSandboxClaim } from "./claim";
 import * as credentials from "./credentials";
@@ -36,6 +37,7 @@ stub(credentials, {
 });
 stub(access, { sandboxHostSecretFor: async () => "secret" });
 stub(plan, { resolveMachineSize: async () => ({ vcpus: 4 }) });
+stub(featureFlags, { organizationFlagEnabled: async () => true });
 
 const ROW = {
 	id: "ws_1",
@@ -53,7 +55,6 @@ describe("buildSandboxClaim", () => {
 		expect(layout.claim.workspaceDrive).toBe("drive-ws");
 		expect(layout.claim.identity).toMatchObject({
 			SUPERSET_SANDBOX_OVERLAY: "1",
-			SUPERSET_SANDBOX_DRIVE_LAYOUT: "1",
 			SUPERSET_SANDBOX_IMAGE_TAG: "superset-hostsvc",
 			SUPERSET_BUNDLE_SHA: "c".repeat(64),
 		});
@@ -68,12 +69,16 @@ describe("buildSandboxClaim", () => {
 		});
 		expect(golden.claim.workspaceDrive).toBeUndefined();
 		expect(golden.claim.identity.SUPERSET_SANDBOX_OVERLAY).toBeUndefined();
-		expect(golden.claim.identity.SUPERSET_SANDBOX_DRIVE_LAYOUT).toBeUndefined();
 		expect(golden.claim.identity.SUPERSET_BUNDLE_SHA).toBe("e".repeat(64));
 		expect(golden.environment).toEqual({
 			sourceKind: "fork",
 			sourceRef: "golden-env",
 			region: "sfo1",
 		});
+	});
+
+	test("no claim turns on the box logs of a released host-service, whatever the organization's flags", async () => {
+		const { claim } = await buildSandboxClaim({ row: ROW });
+		expect(claim.identity).not.toHaveProperty("SUPERSET_SANDBOX_BOX_LOGS");
 	});
 });
