@@ -674,7 +674,8 @@ export function setupAutoUpdater(): void {
 		log.info(
 			`[auto-updater] Update downloaded: ${app.getVersion()} → ${info.version}. Ready to install.`,
 		);
-		isSquirrelStaging = PLATFORM.IS_MAC;
+		// MacUpdater stages into Squirrel at download only with install-on-quit on; otherwise quitAndInstall stages it.
+		isSquirrelStaging = PLATFORM.IS_MAC && autoUpdater.autoInstallOnAppQuit;
 		emitStatus(AUTO_UPDATE_STATUS.READY, info.version);
 	});
 
